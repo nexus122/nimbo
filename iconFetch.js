@@ -7,6 +7,15 @@
 // imagen o no hay red al abrir la rueda, el icono tiene que seguir ahi.
 
 const MAX_BYTES = 2 * 1024 * 1024;
+
+// Muchos servidores sirven el favicon.ico como application/octet-stream o sin
+// content-type. Si el tipo no dice nada util pero la URL acaba en una
+// extension de imagen conocida, nos fiamos de la extension.
+const MIME_BY_EXT = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', ico: 'image/x-icon', svg: 'image/svg+xml', webp: 'image/webp' };
+function mimeFromUrl(url) {
+  const ext = url.pathname.split('.').pop().toLowerCase();
+  return MIME_BY_EXT[ext] || '';
+}
 const TIMEOUT_MS = 8000;
 
 // Devuelve { ok: true, dataUrl } o { ok: false, error } con un mensaje que se
@@ -31,7 +40,8 @@ async function fetchIconAsDataUrl(rawUrl, fetchImpl = fetch) {
   }
   if (!res.ok) return { ok: false, error: `La web respondió ${res.status}.` };
 
-  const mime = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  let mime = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (!mime || mime === 'application/octet-stream') mime = mimeFromUrl(url) || mime;
   if (!mime.startsWith('image/')) return { ok: false, error: 'Esa URL no es una imagen.' };
 
   // Se avisa antes de bajar nada si ya dice que es grande; y se vuelve a

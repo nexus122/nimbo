@@ -31,6 +31,13 @@ llamas.
   el script parece apagar, reiniciar, bloquear o borrar, Probar te pregunta
   antes. Las **macros** de versiones anteriores se convierten solas en scripts
   al arrancar (con copia del config original en `config.antes-de-macros.json`).
+- **Icono de la web en los enlaces.** Al añadir un enlace, Nimbo busca solo el
+  icono de esa web (lo lee de su propia página, sin servicios de terceros). Para
+  uno que ya tenías: clic en su icono → «Usar el icono de la web».
+- **Duplicar** cualquier elemento (una carpeta se copia entera), y
+  **exportar / importar ruedas** a un archivo, para tener copia o pasárselas a
+  alguien. Al importar, la rueda entra sin atajo y se aplica con Guardar todo; si
+  trae scripts de PowerShell, Nimbo te avisa antes: se ejecutan en tu equipo.
 - **Se maneja con teclado.** Flechas para moverte por el anillo, `1`-`9` para
   ir directo a un elemento, `Enter` para abrir, `Esc` para salir o retroceder.
 - **Toggle:** si el programa ya está abierto, volver a pulsarlo lo cierra.
@@ -238,6 +245,8 @@ main.js            Proceso principal: ventanas, atajos globales, bandeja, IPC
 preload.js         Puente aislado renderer ↔ main (window.nimbo)
 appScanner.js      Escaneo del menú Inicio y alta de programas sueltos
 processUtils.js    Detectar y cerrar procesos ya en marcha
+faviconFetch.js    Buscar el icono de una web y devolverlo como data-URL (testeable)
+wheelsIO.js        Exportar e importar ruedas: leer, limpiar y renumerar el archivo (testeable)
 scriptRunner.js    Lanzar PowerShell y probar un script con tope de tiempo (testeable)
 iconFetch.js       Descargar una imagen por URL y devolverla como data-URL (testeable)
 tools/gen-emojis.js  Regenera renderer/emojiData.js desde la lista oficial de Unicode
@@ -262,6 +271,8 @@ test_appscanner.js    Check del alta de programas
 test_treemove.js      Check de reordenar y meter/sacar de carpetas
 test_iconview.js      Check de qué icono se pinta y de lo que se escribe en el selector
 test_iconfetch.js     Check de la descarga de iconos por URL, contra un servidor local
+test_favicon.js       Check de la búsqueda de favicons, contra un servidor local
+test_wheelsio.js      Check de exportar/importar ruedas y de limpiar un archivo ajeno
 test_scripthelp.js    Check de las plantillas y del resultado de Probar
 test_scriptrunner.js  Check de cómo se lanza PowerShell, el tope de tiempo y el aviso previo
 test_preload.js       Check de que main.js y preload.js exponen los mismos canales
