@@ -31,6 +31,25 @@ llamas.
   el script parece apagar, reiniciar, bloquear o borrar, Probar te pregunta
   antes. Las **macros** de versiones anteriores se convierten solas en scripts
   al arrancar (con copia del config original en `config.antes-de-macros.json`).
+- **Atajo directo por elemento.** Un programa, enlace o script puede tener su
+  propia combinación de teclas (el botón ⌨ de su fila) y se lanza desde cualquier
+  sitio, sin abrir la rueda. Se comporta igual que al elegirlo en la rueda
+  (un programa con «Cerrar si abierto» se cierra si ya estaba abierto). Nimbo
+  avisa si la combinación ya la usa otra rueda u otro elemento, o si la tiene
+  cogida otra aplicación. Supr mientras capturas la quita.
+- **Icono de la web en los enlaces.** Al añadir un enlace, Nimbo busca solo el
+  icono de esa web (lo lee de su propia página, sin servicios de terceros). Para
+  uno que ya tenías: clic en su icono → «Usar el icono de la web».
+- **Duplicar** cualquier elemento (una carpeta se copia entera), y
+  **exportar / importar ruedas** a un archivo, para tener copia o pasárselas a
+  alguien. Al importar, la rueda entra sin atajo y se aplica con Guardar todo; si
+  trae scripts de PowerShell, Nimbo te avisa antes: se ejecutan en tu equipo.
+- **Buscar escribiendo.** Con la rueda abierta, escribe una letra y aparece un
+  buscador que mira en *toda* la rueda, carpetas incluidas, no solo en el nivel
+  que ves: «vsc» encuentra Visual Studio Code, «juegos» lista lo que hay en esa
+  carpeta. Flechas o Tab para moverte, Enter para abrir, Esc para volver al
+  anillo. Los números siguen abriendo el elemento de esa posición (dentro de la
+  búsqueda se escriben, para buscar «7zip»).
 - **Se maneja con teclado.** Flechas para moverte por el anillo, `1`-`9` para
   ir directo a un elemento, `Enter` para abrir, `Esc` para salir o retroceder.
 - **Toggle:** si el programa ya está abierto, volver a pulsarlo lo cierra.
@@ -48,6 +67,11 @@ llamas.
   internet (se descarga y se guarda, no hace falta bajarla a mano). En un
   programa, "Usar por defecto" recupera el icono de su `.exe`.
 - **Arranque con Windows** opcional, desde el menú de la bandeja.
+- **Aviso de versión nueva.** Al arrancar y una vez al día, Nimbo mira si hay una
+  release más nueva en GitHub y te avisa con un globo (una vez por versión) y una
+  entrada en el menú de la bandeja que abre la página de descarga. Solo avisa: no
+  descarga ni instala nada. Se apaga desde la bandeja («Avisar de versiones
+  nuevas»); por defecto está encendido.
 
 ## Instalación
 
@@ -238,6 +262,9 @@ main.js            Proceso principal: ventanas, atajos globales, bandeja, IPC
 preload.js         Puente aislado renderer ↔ main (window.nimbo)
 appScanner.js      Escaneo del menú Inicio y alta de programas sueltos
 processUtils.js    Detectar y cerrar procesos ya en marcha
+updateCheck.js     Mirar si hay una release más nueva (solo avisa; testeable)
+faviconFetch.js    Buscar el icono de una web y devolverlo como data-URL (testeable)
+wheelsIO.js        Exportar e importar ruedas: leer, limpiar y renumerar el archivo (testeable)
 scriptRunner.js    Lanzar PowerShell y probar un script con tope de tiempo (testeable)
 iconFetch.js       Descargar una imagen por URL y devolverla como data-URL (testeable)
 tools/gen-emojis.js  Regenera renderer/emojiData.js desde la lista oficial de Unicode
@@ -254,6 +281,8 @@ renderer/
   treeMove.js           Mover items en el árbol de ajustes (puro, testeable)
   iconView.js           Qué icono se pinta y cómo se interpreta el campo del selector
   emojiData.js          La paleta de emojis (generada, no editar a mano)
+  search.js             Búsqueda dentro de la rueda: puntuar y ordenar resultados (puro, testeable)
+  shortcuts.js          Qué atajos hay en uso y de quién (ruedas y elementos; puro, testeable)
   scriptHelp.js         Plantillas de script y formato del resultado de Probar (puro, testeable)
 preview/themes.html   Las tres paletas lado a lado, sin arrancar la app
 preview/logo.html     La marca a sus tamanos reales, incluido el de 16 px
@@ -262,6 +291,12 @@ test_appscanner.js    Check del alta de programas
 test_treemove.js      Check de reordenar y meter/sacar de carpetas
 test_iconview.js      Check de qué icono se pinta y de lo que se escribe en el selector
 test_iconfetch.js     Check de la descarga de iconos por URL, contra un servidor local
+test_search.js        Check de la búsqueda: puntuación, carpetas, varias palabras, pila de niveles
+test_shortcuts.js     Check de los atajos en uso, choques y duplicados
+test_updatecheck.js   Check del aviso de versión nueva, contra un servidor local
+test_main.js          Humo de main.js con un electron de mentira: carga, bandeja y aviso de versión
+test_favicon.js       Check de la búsqueda de favicons, contra un servidor local
+test_wheelsio.js      Check de exportar/importar ruedas y de limpiar un archivo ajeno
 test_scripthelp.js    Check de las plantillas y del resultado de Probar
 test_scriptrunner.js  Check de cómo se lanza PowerShell, el tope de tiempo y el aviso previo
 test_preload.js       Check de que main.js y preload.js exponen los mismos canales

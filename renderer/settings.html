@@ -62,6 +62,32 @@
         text-overflow: ellipsis;
         white-space: nowrap;
       }
+      /* Atajo directo de un elemento: sin asignar es un teclado discreto; con
+         atajo, la propia combinacion como una pastilla. Clic para cambiarlo. */
+      .tree-key {
+        font-size: 10.5px;
+        line-height: 1;
+        padding: 3px 7px;
+        cursor: pointer;
+        color: var(--text-dim);
+        background: var(--fill-1);
+        border: 1px solid var(--line-hi);
+        border-radius: 6px;
+        white-space: nowrap;
+      }
+      .tree-key.empty {
+        opacity: 0.55;
+        border-style: dashed;
+      }
+      .tree-key:hover {
+        opacity: 1;
+        background: var(--fill-2);
+      }
+      .tree-key.capturing {
+        opacity: 1;
+        color: var(--accent);
+        border-color: var(--accent);
+      }
       .small-btn:disabled {
         opacity: 0.4;
         cursor: not-allowed;
@@ -171,7 +197,8 @@
         color: var(--text-dim);
         margin-top: 2px;
       }
-      #add-wheel {
+      #add-wheel,
+      #import-wheel {
         padding: 7px 10px;
         font-size: 12px;
         cursor: pointer;
@@ -180,7 +207,8 @@
         border: 1px dashed var(--line-hi);
         border-radius: 6px;
       }
-      #add-wheel:hover {
+      #add-wheel:hover,
+      #import-wheel:hover {
         background: var(--fill-2);
       }
       /* Selector de tema. Cada muestra lleva su propio data-theme, asi que
@@ -720,6 +748,9 @@
         width: 100%;
         text-align: center;
       }
+      #iconpicker-box .small-btn[hidden] {
+        display: none;
+      }
       #iconpicker-emoji-grid {
         display: grid;
         grid-template-columns: repeat(8, 1fr);
@@ -827,6 +858,7 @@
         <h2>Ruedas</h2>
         <div id="wheel-list"></div>
         <button id="add-wheel">+ Nueva rueda</button>
+        <button id="import-wheel" title="Añadir una rueda desde un archivo que te hayas exportado o te hayan pasado">⬇ Importar rueda</button>
 
         <div id="theme-picker">
           <h2>Tema</h2>
@@ -903,12 +935,14 @@
           <button id="iconpicker-send" class="small-btn" title="Usar este emoji o esta imagen" aria-label="Enviar">➤</button>
         </div>
         <div id="iconpicker-error" hidden></div>
+        <button id="iconpicker-favicon-btn" class="small-btn" hidden>🌐 Usar el icono de la web</button>
         <button id="iconpicker-image-btn" class="small-btn">🖼 Elegir imagen...</button>
         <button id="iconpicker-reset-btn" class="small-btn">Usar por defecto</button>
         <button id="iconpicker-cancel" class="small-btn">Cancelar</button>
       </div>
     </div>
 
+    <script src="shortcuts.js"></script>
     <script src="iconView.js"></script>
     <script src="emojiData.js"></script>
     <script src="scriptHelp.js"></script>

@@ -1,5 +1,5 @@
 const assert = require('assert');
-const { moveTreeItem, containsList, launchCommand } = require('./renderer/treeMove');
+const { moveTreeItem, containsList, launchCommand, duplicateItem } = require('./renderer/treeMove');
 
 const MAX = 8;
 const names = (list) => list.map((i) => i.name).join(',');
@@ -85,5 +85,35 @@ assert.strictEqual(launchCommand({ type: 'link', url: 'https://x.com' }), "Start
 assert.strictEqual(launchCommand({ type: 'script', command: 'Get-Date' }), 'Get-Date');
 // comillas simples dentro del valor no rompen el comando (se doblan, sintaxis de PowerShell)
 assert.strictEqual(launchCommand({ type: 'link', url: "https://x.com/o'brien" }), "Start-Process 'https://x.com/o''brien'");
+
+// duplicateItem: justo debajo, con ids nuevos y nombre de copia
+let nid = 100;
+const newId = () => String(++nid);
+t = tree();
+assert.strictEqual(duplicateItem(t, 0, MAX, newId), null);
+assert.strictEqual(names(t), 'a,a (copia),F,b');
+assert.notStrictEqual(t[1].id, t[0].id);
+assert.strictEqual(t[0].name, 'a', 'el original no cambia de nombre');
+// una carpeta se copia entera, con ids nuevos tambien por dentro y sin compartir el array
+t = tree();
+assert.strictEqual(duplicateItem(t, 1, MAX, newId), null);
+assert.strictEqual(names(t), 'a,F,F (copia),b');
+assert.strictEqual(names(t[2].items), 'x,y');
+assert.ok(t[2].items.every((c, i) => c.id !== t[1].items[i].id), 'ids de dentro nuevos');
+assert.notStrictEqual(t[2].items, t[1].items);
+t[2].items.pop();
+assert.strictEqual(t[1].items.length, 2, 'cambiar la copia no toca el original');
+// la copia no hereda el atajo (ni la carpeta copiada, el de lo que lleva dentro)
+t = [{ id: '1', type: 'app', name: 'a', shortcut: 'Control+Alt+A' }, { id: '2', type: 'folder', name: 'F', items: [{ id: '3', type: 'app', name: 'x', shortcut: 'Control+Alt+X' }] }];
+assert.strictEqual(duplicateItem(t, 0, MAX, newId), null);
+assert.strictEqual(t[1].shortcut, undefined);
+assert.strictEqual(t[0].shortcut, 'Control+Alt+A', 'el original conserva el suyo');
+assert.strictEqual(duplicateItem(t, 2, MAX, newId), null);
+assert.strictEqual(t[3].items[0].shortcut, undefined);
+assert.strictEqual(t[2].items[0].shortcut, 'Control+Alt+X');
+// nivel lleno: no copia
+t = tree();
+assert.match(duplicateItem(t, 0, 3, newId), /máximo/);
+assert.strictEqual(t.length, 3);
 
 console.log('test_treemove: OK');

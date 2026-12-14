@@ -1,11 +1,16 @@
 const { app, BrowserWindow, globalShortcut, screen, ipcMain, shell, Tray, Menu, nativeImage, dialog } = require('electron');
 const path = require('path');
+const crypto = require('crypto');
 const fs = require('fs');
 const { execFileSync, spawn } = require('child_process');
 const { scanApps, appFromPath } = require('./appScanner');
 const { findRunningProcesses, closeProcesses, parseWindowsArgs } = require('./processUtils');
 const configFile = require('./config');
 const { fetchIconAsDataUrl } = require('./iconFetch');
+const { fetchFavicon } = require('./faviconFetch');
+const { serializeWheel, parseWheelsFile, prepareImported } = require('./wheelsIO');
+const { checkForUpdate } = require('./updateCheck');
+const { collectShortcuts } = require('./renderer/shortcuts');
 const { powershellArgs, powershellArgsUtf8, looksDestructive, runPowerShell, POWERSHELL } = require('./scriptRunner');
 
 // Evita un crash nativo conocido de Electron en Windows 10/11: la feature
@@ -132,25 +137,36 @@ function toggleWheel(wheelId) {
   }
 }
 
-// Devuelve la lista de atajos que no se han podido registrar, para que la
+// Registra todos los atajos del config: el de cada rueda (abre la rueda) y el
+// de cada elemento que lo tenga (lo lanza directamente, sin abrir la rueda).
+// Devuelve la lista de los que no se han podido registrar, para que la
 // ventana de ajustes pueda avisar al usuario en vez de fallar en silencio.
+// `what` es como se nombra al dueno del atajo en el aviso.
 function registerShortcuts() {
   globalShortcut.unregisterAll();
   const failed = [];
-  loadConfig().wheels.forEach((wheel) => {
-    if (!wheel.shortcut) return;
+  collectShortcuts(loadConfig().wheels).forEach(({ accelerator, kind, label, target }) => {
+    const run = kind === 'wheel' ? () => toggleWheel(target.id) : () => launchItem(target);
     let ok = false;
     try {
-      ok = globalShortcut.register(wheel.shortcut, () => toggleWheel(wheel.id));
+      ok = globalShortcut.register(accelerator, run);
     } catch {
       ok = false; // acelerador con sintaxis que Electron no acepta
     }
     if (!ok) {
-      console.error(`[shortcuts] no se pudo registrar "${wheel.shortcut}" para la rueda "${wheel.name}"`);
-      failed.push({ wheel: wheel.name, shortcut: wheel.shortcut });
+      console.error(`[shortcuts] no se pudo registrar "${accelerator}" para ${label}`);
+      failed.push({ what: label, shortcut: accelerator });
     }
   });
   return failed;
+}
+
+// Lo que hace un elemento al activarlo con su atajo: lo mismo que al elegirlo
+// en la rueda, que es de donde salen estas tres funciones.
+function launchItem(item) {
+  if (item.type === 'script') return runScript(item.command);
+  if (item.type === 'link') return openLink(item.url);
+  return launchApp(item.execPath, item.toggleClose !== false, item.args);
 }
 
 // Lo que el renderer nos ha dicho la ultima vez sobre si el arbol tiene
@@ -165,6 +181,7 @@ ipcMain.on('settings-dirty', (_evt, dirty) => {
 // donde leer un console.error, asi que un fallo se vivia como que Nimbo
 // simplemente no hacia nada.
 function notify(title, content) {
+  updateBalloonShown = false; // quien quiera marcarlo como aviso de version lo hace despues
   console.error(`[${title}] ${content}`);
   if (tray && !tray.isDestroyed()) tray.displayBalloon({ icon: ICON_PATH, title, content });
 }
@@ -245,25 +262,92 @@ function applyAutostart(enabled) {
   }
 }
 
-app.whenReady().then(() => {
-  if (!gotSingleInstanceLock) return; // esta instancia ya se esta cerrando
-  const failed = registerShortcuts();
+// Ajustes sueltos del config (distintos de las ruedas). Con el config
+// degradado (ilegible en este arranque) no se escribe nada: lo que devuelve
+// loadConfig entonces son ruedas vacias, y guardarlas encima borraria las de
+// verdad, que siguen intactas en el fichero. Perder un ajuste es poca cosa.
+function saveSetting(key, value) {
+  const config = loadConfig();
+  if (config.degraded) return;
+  saveConfig({ ...config, [key]: value });
+}
 
-  tray = new Tray(TRAY_ICON);
-  tray.setToolTip('Nimbo');
+// --- Aviso de version nueva (ver updateCheck.js) ---
+// Solo avisa y abre la pagina de la release: no descarga ni instala nada.
+// Se pregunta a GitHub al arrancar y una vez al dia, y se puede apagar desde el
+// menu de la bandeja (por defecto encendido). En desarrollo (`npm start`) no se
+// comprueba: la version de package.json no es la de ninguna release.
+const UPDATE_CHECK_DELAY_MS = 20 * 1000; // que no compita con el arranque
+const UPDATE_CHECK_EVERY_MS = 24 * 60 * 60 * 1000;
+let updateInfo = null; // { version, url } si hay una mas nueva
+let updateBalloonShown = false; // el ultimo globo era el de la actualizacion
+
+const updatesEnabled = () => loadConfig().checkUpdates !== false;
+
+async function runUpdateCheck() {
+  if (!updatesEnabled()) return;
+  const res = await checkForUpdate(app.getVersion());
+  if (!res.ok || !res.available) return;
+  updateInfo = { version: res.version, url: res.url };
+  buildTrayMenu();
+  // Un globo por version: si no lo hacemos asi, avisaria cada vez que se abre
+  // Nimbo hasta que se actualice, y eso es ruido, no un aviso.
+  if (loadConfig().lastNotifiedVersion !== res.version) {
+    notify(`Nimbo ${res.version} disponible`, `Tienes la ${app.getVersion()}. Haz clic aquí para ver qué trae y descargarla.`);
+    updateBalloonShown = true; // despues de notify(), que lo apaga
+    saveSetting('lastNotifiedVersion', res.version);
+  }
+}
+
+function buildTrayMenu() {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'Configurar...', click: createSettingsWindow },
+      ...(updateInfo
+        ? [{ label: `⬆ Nueva versión ${updateInfo.version}: descargar`, click: () => shell.openExternal(updateInfo.url) }]
+        : []),
       {
         label: 'Iniciar con Windows',
         type: 'checkbox',
         checked: getAutostart(),
         click: (menuItem) => applyAutostart(menuItem.checked),
       },
+      {
+        label: 'Avisar de versiones nuevas',
+        type: 'checkbox',
+        checked: updatesEnabled(),
+        click: (menuItem) => {
+          saveSetting('checkUpdates', menuItem.checked);
+          if (menuItem.checked) runUpdateCheck();
+          else {
+            updateInfo = null;
+            buildTrayMenu();
+          }
+        },
+      },
       { type: 'separator' },
       { label: 'Salir', click: () => app.quit() },
     ])
   );
+}
+
+app.whenReady().then(() => {
+  if (!gotSingleInstanceLock) return; // esta instancia ya se esta cerrando
+  const failed = registerShortcuts();
+
+  tray = new Tray(TRAY_ICON);
+  tray.setToolTip(`Nimbo ${app.getVersion()}`);
+  buildTrayMenu();
+  // Clic en el globo de "version nueva" abre la release. Los demas globos (un
+  // script que falla, un atajo ocupado) no abren nada.
+  tray.on('balloon-click', () => {
+    if (updateBalloonShown && updateInfo) shell.openExternal(updateInfo.url);
+  });
+
+  if (app.isPackaged) {
+    setTimeout(runUpdateCheck, UPDATE_CHECK_DELAY_MS);
+    setInterval(runUpdateCheck, UPDATE_CHECK_EVERY_MS);
+  }
 
   // En la app instalada no hay consola donde leer el error de registerShortcuts:
   // sin este globo, un atajo que tiene cogido otro programa se vive como que
@@ -271,7 +355,7 @@ app.whenReady().then(() => {
   if (failed.length > 0) {
     notify(
       'Nimbo: atajo no disponible',
-      failed.map((f) => `${f.shortcut} — rueda "${f.wheel}"`).join('\n') +
+      failed.map((f) => `${f.shortcut} — ${f.what}`).join('\n') +
         '\nLo tiene cogido otro programa. Cambia el atajo en Configurar...'
     );
   }
@@ -407,8 +491,70 @@ ipcMain.handle('pick-icon-file', async () => {
 // restricciones de una pagina y el icono se guarda como data-URL, igual que
 // uno elegido desde disco (ver iconFetch.js).
 ipcMain.handle('fetch-icon-url', (_evt, url) => fetchIconAsDataUrl(String(url)));
+ipcMain.handle('fetch-favicon', (_evt, url) => fetchFavicon(String(url)));
 
-ipcMain.handle('launch-app', async (_evt, execPath, toggleClose = true, args = '') => {
+// Exportar e importar ruedas. El archivo lo elige/crea el usuario con el
+// dialogo del sistema; lo que entra se limpia y se vuelve a identificar en
+// wheelsIO.js antes de tocar nada, porque un archivo es entrada de fuera.
+ipcMain.handle('export-wheel', async (evt, wheel) => {
+  const win = BrowserWindow.fromWebContents(evt.sender);
+  // Un nombre de rueda puede llevar cualquier caracter, y Windows no admite
+  // algunos en un nombre de archivo.
+  const safe = String(wheel.name || 'rueda').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'rueda';
+  const result = await dialog.showSaveDialog(win, {
+    title: 'Exportar rueda',
+    defaultPath: `${safe}.nimbo.json`,
+    filters: [{ name: 'Rueda de Nimbo', extensions: ['json'] }],
+  });
+  if (result.canceled || !result.filePath) return { cancelled: true };
+  try {
+    fs.writeFileSync(result.filePath, serializeWheel(wheel));
+  } catch (err) {
+    return { error: `No se pudo guardar el archivo: ${err.message}` };
+  }
+  return { path: result.filePath };
+});
+
+ipcMain.handle('import-wheels', async (evt, existingNames) => {
+  const win = BrowserWindow.fromWebContents(evt.sender);
+  const result = await dialog.showOpenDialog(win, {
+    title: 'Importar rueda',
+    properties: ['openFile'],
+    filters: [{ name: 'Rueda de Nimbo', extensions: ['json'] }],
+  });
+  if (result.canceled || result.filePaths.length === 0) return { cancelled: true };
+
+  let text;
+  try {
+    text = fs.readFileSync(result.filePaths[0], 'utf-8');
+  } catch (err) {
+    return { error: `No se pudo leer el archivo: ${err.message}` };
+  }
+  const parsed = parseWheelsFile(text);
+  if (parsed.error) return { error: parsed.error };
+
+  const { wheels, scripts } = prepareImported(parsed.wheels, existingNames, () => crypto.randomUUID());
+  // Los scripts son lo unico de un archivo ajeno que ejecuta codigo en este
+  // equipo, con los permisos del usuario. Se pregunta antes de meterlos, no
+  // despues de que alguien los lance desde la rueda sin haberlos leido.
+  if (scripts > 0) {
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'warning',
+      buttons: ['Importar', 'Cancelar'],
+      defaultId: 1,
+      cancelId: 1,
+      title: 'Nimbo',
+      message: scripts === 1 ? 'Esta rueda trae 1 script de PowerShell.' : `Esta rueda trae ${scripts} scripts de PowerShell.`,
+      detail: 'Se ejecutan en tu equipo, con tus permisos, cuando los lances desde la rueda. Si no confías en quien te pasó el archivo, revísalos antes (botón 📝 de cada script).',
+    });
+    if (response === 1) return { cancelled: true };
+  }
+  return { wheels, skipped: parsed.skipped };
+});
+
+ipcMain.handle('launch-app', (_evt, execPath, toggleClose, args) => launchApp(execPath, toggleClose, args));
+
+async function launchApp(execPath, toggleClose = true, args = '') {
   hideRadial();
 
   const { running, mismatched } = toggleClose
@@ -470,7 +616,7 @@ ipcMain.handle('launch-app', async (_evt, execPath, toggleClose = true, args = '
 
   const result = await shell.openPath(execPath);
   if (result) notify('Nimbo: no se pudo abrir', `${execPath}\n${result}`);
-});
+}
 
 // El item 'script': el usuario escribe el comando el mismo. Se lanza como
 // PowerShell porque ya es lo unico asumido en este proyecto (ver appScanner,
@@ -482,7 +628,9 @@ ipcMain.handle('launch-app', async (_evt, execPath, toggleClose = true, args = '
 // detached funciona. Coste: el script muere si Nimbo se cierra mientras
 // corre (launch-app no tiene este problema). Si algun dia hace falta que
 // sobreviva, investigar por que detached rompe esta combinacion en concreto.
-ipcMain.handle('run-script', async (_evt, command) => {
+ipcMain.handle('run-script', (_evt, command) => runScript(command));
+
+async function runScript(command) {
   hideRadial();
   try {
     const child = spawn(POWERSHELL, powershellArgs(command), {
@@ -499,7 +647,7 @@ ipcMain.handle('run-script', async (_evt, command) => {
   } catch (err) {
     notify('Nimbo: no se pudo ejecutar el script', err.message);
   }
-});
+}
 
 // "Probar" desde el editor de scripts: a diferencia de run-script espera a que
 // acabe y devuelve la salida. Si el script parece apagar, reiniciar, bloquear o
@@ -525,7 +673,9 @@ ipcMain.handle('test-script', async (evt, command) => {
 
 ipcMain.handle('close-radial', hideRadial);
 
-ipcMain.handle('open-link', async (_evt, url) => {
+ipcMain.handle('open-link', (_evt, url) => openLink(url));
+
+async function openLink(url) {
   hideRadial();
   // Lo que no trae esquema (http://, mailto:...) es una ruta local: una
   // carpeta o un fichero, y eso lo abre el explorador, no el navegador. El
@@ -536,7 +686,7 @@ ipcMain.handle('open-link', async (_evt, url) => {
     return;
   }
   await shell.openExternal(url);
-});
+}
 
 ipcMain.handle('open-settings', () => {
   if (radialWindow && !radialWindow.isDestroyed()) {

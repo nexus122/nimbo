@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 npm start                # arranca en desarrollo (electron .) - no abre ventana, vive en la bandeja
-npm test                 # los cuatro checks: radial, appscanner, config, processutils
+npm test                 # todos los test_*.js (ver package.json); test_main.js carga main.js con un electron de mentira
 node test_config.js      # un solo check (assert de node, sin framework)
 npm run pack             # dist/win-unpacked/Nimbo.exe (el camino normal)
 npm run dist             # ademas instalador NSIS - necesita Modo desarrollador o terminal admin
@@ -26,7 +26,7 @@ Electron sin ventana principal: vive en la bandeja y abre dos ventanas bajo dema
 
 ### Modelo de datos
 
-`%APPDATA%\Nimbo\config.json`: `{ wheels: [...], theme, wheelSize }`. Cada rueda es `{ id, name, shortcut, items }`; cada item es `type: 'app' | 'link' | 'folder' | 'script'` (solo las carpetas anidan via `items`). Maximo 8 items por nivel (`MAX_ITEMS` en `settings.js`) — es un limite de diseno de la rueda, no arbitrario.
+`%APPDATA%\Nimbo\config.json`: `{ wheels: [...], theme, wheelSize }`. Cada rueda es `{ id, name, shortcut, items }`; cada item es `type: 'app' | 'link' | 'folder' | 'script'` (solo las carpetas anidan via `items`). Un `app`, `link` o `script` puede llevar `shortcut` (acelerador de Electron): `registerShortcuts()` en `main.js` registra a la vez el de cada rueda y el de cada elemento (`collectShortcuts` en `renderer/shortcuts.js`, que usan main y ajustes) y los lanza con `launchApp`/`openLink`/`runScript`, las mismas funciones que usa la rueda por IPC. Las carpetas no llevan atajo. `duplicateItem` y la importacion de ruedas lo quitan: un atajo solo puede tener un dueno. Maximo 8 items por nivel (`MAX_ITEMS` en `settings.js`) — es un limite de diseno de la rueda, no arbitrario.
 
 **No existe el tipo `macro`.** Hubo uno (una carpeta que lanzaba sus `items` en cola) y se quito: un script hace lo mismo y mas, y tener los dos obligaba a explicar la diferencia. `migrateMacros()` en `config.js` convierte las que haya en un config viejo en scripts (un `Start-Process` por paso con `Start-Sleep -Milliseconds 800` entre ellos, via `launchCommand`), conserva nombre/id/icono, guarda una copia en `config.antes-de-macros.json` y escribe el resultado. Corre en cada `loadConfig`; sin macros no hace nada. No lo quites mientras pueda haber configs de antes de esa version por ahi.
 

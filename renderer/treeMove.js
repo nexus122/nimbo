@@ -43,4 +43,25 @@ function launchCommand(item) {
   return `Start-Process -FilePath ${quote(item.execPath)}` + (item.args ? ` -ArgumentList ${quote(item.args)}` : '');
 }
 
-if (typeof module !== 'undefined') module.exports = { moveTreeItem, containsList, launchCommand };
+// Copia items[index] justo debajo del original, con ids nuevos (tambien los de
+// lo que cuelga de una carpeta: dos items con el mismo id rompen el plegado y
+// el arrastre) y el nombre marcado como copia. Devuelve un mensaje de error si
+// el nivel esta lleno, o null habiendola hecho. `newId` se pasa de fuera para
+// poder probarlo con ids predecibles.
+function duplicateItem(items, index, max, newId) {
+  if (items.length >= max) return `Ese nivel ya tiene el máximo de ${max} elementos.`;
+  const reId = (it) => ({ ...it, id: newId(), ...(Array.isArray(it.items) ? { items: it.items.map(reId) } : {}) });
+  const copy = reId(JSON.parse(JSON.stringify(items[index])));
+  copy.name = `${items[index].name} (copia)`;
+  // Un atajo solo puede tener un dueno: la copia nace sin el (y lo que lleve
+  // dentro, si es una carpeta), en vez de chocar con el original al guardar.
+  const stripShortcut = (it) => {
+    delete it.shortcut;
+    if (Array.isArray(it.items)) it.items.forEach(stripShortcut);
+  };
+  stripShortcut(copy);
+  items.splice(index + 1, 0, copy);
+  return null;
+}
+
+if (typeof module !== 'undefined') module.exports = { moveTreeItem, containsList, launchCommand, duplicateItem };

@@ -204,7 +204,9 @@ function populateEmojiTabs() {
 // Resuelve a: un string (emoji elegido/escrito o data-URL de imagen elegida o
 // descargada), 'reset' (volver al icono por defecto del tipo), o null
 // (cancelado).
-function showIconPicker() {
+// `faviconUrl`: si el item es un enlace web, la URL de la que sacar el icono;
+// sin ella el boton de icono de la web no se ofrece.
+function showIconPicker({ faviconUrl = null } = {}) {
   populateEmojiTabs();
   renderEmojiGrid(0);
   return new Promise((resolve) => {
@@ -212,6 +214,8 @@ function showIconPicker() {
     const input = document.getElementById('iconpicker-input');
     const sendBtn = document.getElementById('iconpicker-send');
     const errorEl = document.getElementById('iconpicker-error');
+    const faviconBtn = document.getElementById('iconpicker-favicon-btn');
+    faviconBtn.hidden = !faviconUrl;
     input.value = '';
     errorEl.hidden = true;
     overlay.hidden = false;
@@ -255,6 +259,25 @@ function showIconPicker() {
         sendBtn.textContent = '➤';
       }
     };
+
+    // El icono de la propia web, leido de su pagina (ver faviconFetch.js).
+    // Comparte `busy` con el campo para que no se lancen dos busquedas a la vez.
+    on('iconpicker-favicon-btn', 'click', async () => {
+      if (busy) return;
+      errorEl.hidden = true;
+      busy = true;
+      faviconBtn.disabled = true;
+      faviconBtn.textContent = '⏳ Buscando…';
+      try {
+        const res = await window.nimbo.fetchFavicon(faviconUrl);
+        if (res.ok) done(res.dataUrl);
+        else showError(res.error);
+      } finally {
+        busy = false;
+        faviconBtn.disabled = false;
+        faviconBtn.textContent = '🌐 Usar el icono de la web';
+      }
+    });
 
     on('iconpicker-tabs', 'click', (e) => {
       const btn = e.target.closest('button[data-tab]');
@@ -482,6 +505,18 @@ function renderWheelEditor(wheel, main) {
     renderAll();
   });
   nameRow.appendChild(delWheelBtn);
+
+  const exportBtn = document.createElement('button');
+  exportBtn.className = 'small-btn';
+  exportBtn.textContent = '⬆ Exportar';
+  exportBtn.title = 'Guardar esta rueda en un archivo, para tenerla de copia o pasársela a alguien';
+  exportBtn.addEventListener('click', async () => {
+    const res = await window.nimbo.exportWheel(wheel);
+    if (!res || res.cancelled) return;
+    if (res.error) setStatus(res.error, true);
+    else setStatus('Rueda exportada ✓');
+  });
+  nameRow.appendChild(exportBtn);
   main.appendChild(nameRow);
 
   const shortcutRow = document.createElement('div');
@@ -587,7 +622,8 @@ function renderTree(items, container, depth) {
     iconEl.title = 'Cambiar icono';
     iconEl.addEventListener('click', async (e) => {
       e.stopPropagation();
-      const result = await showIconPicker();
+      const isWeb = item.type === 'link' && /^https?:\/\//i.test(item.url || '');
+      const result = await showIconPicker({ faviconUrl: isWeb ? item.url : null });
       if (!result) return;
       setItemIcon(item, result);
       renderAll();
@@ -642,6 +678,29 @@ En la rueda no hara nada.`;
       renderAll();
     });
     row.appendChild(renameBtn);
+
+    // Atajo directo: lanza este elemento desde cualquier sitio, sin abrir la
+    // rueda. Una carpeta solo navega, asi que no lo ofrece.
+    if (LAUNCHABLE.has(item.type)) {
+      const keyBtn = document.createElement('button');
+      keyBtn.className = 'tree-key' + (item.shortcut ? '' : ' empty');
+      keyBtn.textContent = item.shortcut || '⌨';
+      keyBtn.title = item.shortcut ? `Atajo: ${item.shortcut}. Clic para cambiarlo` : 'Asignar un atajo para lanzarlo sin abrir la rueda';
+      keyBtn.addEventListener('click', () => startCapture(item, keyBtn, '⌨'));
+      row.appendChild(keyBtn);
+    }
+
+    const dupBtn = document.createElement('button');
+    dupBtn.className = 'tree-icon-btn';
+    dupBtn.textContent = '📋';
+    dupBtn.title = items.length >= MAX_ITEMS ? `Máximo ${MAX_ITEMS} elementos por nivel` : 'Duplicar';
+    dupBtn.disabled = items.length >= MAX_ITEMS;
+    dupBtn.addEventListener('click', () => {
+      const error = duplicateItem(items, idx, MAX_ITEMS, newId);
+      if (error) setStatus(error, true);
+      else renderAll();
+    });
+    row.appendChild(dupBtn);
 
     // Editar el script: nombre y codigo juntos, con las plantillas a mano. Los
     // programas y enlaces no tienen nada que editar aqui.
@@ -786,8 +845,19 @@ function makeActionsRow(targetItems) {
       // guarda tal cual: la abre el explorador. Al resto se le pone https://.
       const isLocalPath = /^[a-z]:[\\/]|^\\\\/i.test(url);
       if (!isLocalPath && !/^https?:\/\//i.test(url)) url = 'https://' + url;
-      targetItems.push({ id: newId(), type: 'link', name, url });
+      const link = { id: newId(), type: 'link', name, url };
+      targetItems.push(link);
       renderAll();
+      // El icono de la web se busca en segundo plano: no se espera a el para
+      // mostrar el enlace, y si no aparece se queda el icono por defecto.
+      if (/^https?:\/\//i.test(url)) {
+        window.nimbo.fetchFavicon(url).then((res) => {
+          if (res.ok && !link.icon) {
+            link.icon = res.dataUrl;
+            renderAll();
+          }
+        });
+      }
     })
   );
 
@@ -865,19 +935,23 @@ function eventToAccelerator(e) {
 }
 
 // Un atajo puede estar mal de dos formas distintas y solo una la sabemos sin
-// preguntar a Windows: que lo use otra rueda nuestra. Para lo demas (que lo
+// preguntar a Windows: que lo use otra rueda o elemento nuestro. Para lo demas (que lo
 // tenga cogido otra aplicacion) no hay API de consulta, asi que el proceso
 // principal lo comprueba intentando registrarlo de verdad.
-async function shortcutProblem(wheel, accel) {
-  const clash = wheels.find((w) => w.id !== wheel.id && w.shortcut === accel);
-  if (clash) return `"${accel}" ya lo usa la rueda "${clash.name}".`;
+async function shortcutProblem(owner, accel) {
+  const clash = shortcutClash(wheels, accel, owner.id);
+  if (clash) return `"${accel}" ya lo usa ${clash}.`;
   const free = await window.nimbo.checkShortcut(accel);
   if (!free) return `"${accel}" está ocupado por otra aplicación (o Windows no lo permite).`;
   return null;
 }
 
-function startCapture(wheel, btn) {
-  btn.textContent = 'Pulsa una combinación... (Esc cancela)';
+// `owner` es una rueda o un elemento: los dos guardan su atajo en `.shortcut`.
+// `idleText` es lo que dice el boton cuando no se esta capturando y no hay
+// atajo; el de una rueda es un texto largo y el de un elemento un icono.
+function startCapture(owner, btn, idleText = '(sin asignar) — click para asignar') {
+  const idle = () => owner.shortcut || idleText;
+  btn.textContent = 'Pulsa una combinación... (Esc cancela, Supr quita)';
   btn.classList.add('capturing');
 
   const handler = async (e) => {
@@ -885,7 +959,16 @@ function startCapture(wheel, btn) {
     e.stopPropagation();
     if (e.key === 'Escape') {
       cleanup();
-      btn.textContent = wheel.shortcut || '(sin asignar) — click para asignar';
+      btn.textContent = idle();
+      return;
+    }
+    // Sin modificadores, Supr o Retroceso quitan el atajo (con modificador
+    // serian la combinacion Ctrl+Supr, que es otra cosa).
+    if ((e.key === 'Delete' || e.key === 'Backspace') && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
+      cleanup();
+      owner.shortcut = '';
+      setStatus('');
+      renderAll();
       return;
     }
     const accel = eventToAccelerator(e);
@@ -893,17 +976,16 @@ function startCapture(wheel, btn) {
     cleanup();
 
     btn.textContent = `Comprobando ${accel}...`;
-    const problem = accel === wheel.shortcut ? null : await shortcutProblem(wheel, accel);
+    const problem = accel === owner.shortcut ? null : await shortcutProblem(owner, accel);
     if (problem) {
-      btn.textContent = wheel.shortcut || '(sin asignar) — click para asignar';
+      btn.textContent = idle();
       setStatus(problem, true);
       return;
     }
 
-    wheel.shortcut = accel;
-    btn.textContent = accel;
+    owner.shortcut = accel;
     setStatus('');
-    renderSidebar();
+    renderAll();
   };
 
   function cleanup() {
@@ -1072,17 +1154,35 @@ document.getElementById('add-wheel').addEventListener('click', async () => {
   renderAll();
 });
 
+// Importar no guarda nada: la rueda entra como una mas, sin atajo, y se
+// aplica con Guardar todo como cualquier otro cambio. Asi se puede mirar
+// antes (y descartar cerrando sin guardar).
+document.getElementById('import-wheel').addEventListener('click', async () => {
+  const res = await window.nimbo.importWheels(wheels.map((w) => w.name));
+  if (!res || res.cancelled) return;
+  if (res.error) {
+    setStatus(res.error, true);
+    return;
+  }
+  wheels.push(...res.wheels);
+  selectedWheelId = res.wheels[0].id;
+  await refreshMissing();
+  renderAll();
+  const names = res.wheels.map((w) => `"${w.name}"`).join(', ');
+  if (res.skipped > 0) {
+    setStatus(`Importada ${names}, pero ${res.skipped} elemento(s) del archivo no eran válidos y se han saltado. Pulsa Guardar todo para aplicarla.`, true);
+  } else {
+    setStatus(`Importada ${names}. Asígnale un atajo y pulsa Guardar todo.`);
+  }
+});
+
 async function saveWheels() {
   // Los duplicados los sabemos sin salir de aqui, asi que ni guardamos: si lo
   // hicieramos, la segunda rueda con el atajo repetido se quedaria muda.
-  const used = new Map();
-  for (const w of wheels) {
-    if (!w.shortcut) continue;
-    if (used.has(w.shortcut)) {
-      setStatus(`No guardado: "${w.shortcut}" está repetido en "${used.get(w.shortcut)}" y "${w.name}".`, true);
-      return;
-    }
-    used.set(w.shortcut, w.name);
+  const dup = firstDuplicateShortcut(wheels);
+  if (dup) {
+    setStatus(`No guardado: "${dup.accelerator}" está repetido en ${dup.a} y ${dup.b}.`, true);
+    return;
   }
 
   const { failed, error } = await window.nimbo.saveWheelsConfig(wheels);
@@ -1095,7 +1195,7 @@ async function saveWheels() {
   savedSnapshot = JSON.stringify(wheels);
   syncDirty();
   if (failed.length > 0) {
-    const list = failed.map((f) => `"${f.shortcut}" (${f.wheel})`).join(', ');
+    const list = failed.map((f) => `"${f.shortcut}" (${f.what})`).join(', ');
     setStatus(`Guardado, pero estos atajos no se han podido registrar: ${list}`, true);
   } else {
     setStatus('Guardado ✓ (atajos actualizados)');
