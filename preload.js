@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('nimbo', {
   setSettingsDirty: (dirty) => ipcRenderer.send('settings-dirty', dirty),
   checkShortcut: (accelerator) => ipcRenderer.invoke('check-shortcut', accelerator),
   pickIconFile: () => ipcRenderer.invoke('pick-icon-file'),
+  fetchIconUrl: (url) => ipcRenderer.invoke('fetch-icon-url', url),
   getAutostart: () => ipcRenderer.invoke('get-autostart'),
   setAutostart: (enabled) => ipcRenderer.invoke('set-autostart', enabled),
   launchApp: (execPath, toggleClose, args) => ipcRenderer.invoke('launch-app', execPath, toggleClose, args),

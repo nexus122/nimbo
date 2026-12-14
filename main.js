@@ -5,6 +5,7 @@ const { execFileSync, spawn } = require('child_process');
 const { scanApps, appFromPath } = require('./appScanner');
 const { findRunningProcesses, closeProcesses, parseWindowsArgs } = require('./processUtils');
 const configFile = require('./config');
+const { fetchIconAsDataUrl } = require('./iconFetch');
 
 // Evita un crash nativo conocido de Electron en Windows 10/11: la feature
 // "Native Window Occlusion" choca con ventanas transparentes + always-on-top.
@@ -400,6 +401,11 @@ ipcMain.handle('pick-icon-file', async () => {
   const buffer = fs.readFileSync(filePath);
   return `data:${mime};base64,${buffer.toString('base64')}`;
 });
+
+// La descarga se hace aqui y no en el renderer: tiene red sin las
+// restricciones de una pagina y el icono se guarda como data-URL, igual que
+// uno elegido desde disco (ver iconFetch.js).
+ipcMain.handle('fetch-icon-url', (_evt, url) => fetchIconAsDataUrl(String(url)));
 
 ipcMain.handle('launch-app', async (_evt, execPath, toggleClose = true, args = '') => {
   hideRadial();

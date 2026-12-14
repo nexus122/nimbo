@@ -40,8 +40,10 @@ llamas.
   también la tecla 1-9 que lo abre, así que el orden importa.
 - **Respeta los argumentos** del acceso directo (un navegador con un perfil
   concreto, un juego con su launcher).
-- **Iconos personalizables** en cualquier elemento, programas incluidos: emoji o
-  imagen propia. En un programa, "Usar por defecto" recupera el icono de su `.exe`.
+- **Iconos personalizables** en cualquier elemento, programas incluidos: un emoji
+  de la paleta completa, una imagen de tu disco o la URL de una imagen de
+  internet (se descarga y se guarda, no hace falta bajarla a mano). En un
+  programa, "Usar por defecto" recupera el icono de su `.exe`.
 - **Arranque con Windows** opcional, desde el menú de la bandeja.
 
 ## Instalación
@@ -233,6 +235,8 @@ main.js            Proceso principal: ventanas, atajos globales, bandeja, IPC
 preload.js         Puente aislado renderer ↔ main (window.nimbo)
 appScanner.js      Escaneo del menú Inicio y alta de programas sueltos
 processUtils.js    Detectar y cerrar procesos ya en marcha
+iconFetch.js       Descargar una imagen por URL y devolverla como data-URL (testeable)
+tools/gen-emojis.js  Regenera renderer/emojiData.js desde la lista oficial de Unicode
 assets/
   logo.svg              La marca sobre transparente (bandeja)
   icon.svg / icon.png   Icono de aplicacion, con fondo (ventanas e instalador)
@@ -243,11 +247,15 @@ renderer/
   radial.html/css/js    La rueda
   settings.html/js      La ventana de configuración
   treeMove.js           Mover items en el árbol de ajustes (puro, testeable)
+  iconView.js           Qué icono se pinta y cómo se interpreta el campo del selector
+  emojiData.js          La paleta de emojis (generada, no editar a mano)
 preview/themes.html   Las tres paletas lado a lado, sin arrancar la app
 preview/logo.html     La marca a sus tamanos reales, incluido el de 16 px
 test_radial.js        Check de la navegación del anillo
 test_appscanner.js    Check del alta de programas
 test_treemove.js      Check de reordenar y meter/sacar de carpetas
+test_iconview.js      Check de qué icono se pinta y de lo que se escribe en el selector
+test_iconfetch.js     Check de la descarga de iconos por URL, contra un servidor local
 test_preload.js       Check de que main.js y preload.js exponen los mismos canales
 ```
 

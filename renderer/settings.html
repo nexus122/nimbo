@@ -577,7 +577,7 @@
         display: none;
       }
       #iconpicker-box {
-        width: 300px;
+        width: 340px;
         background: var(--surface);
         border-radius: 10px;
         border: 1px solid var(--fill-2);
@@ -590,23 +590,63 @@
         font-size: 13px;
         margin-bottom: 2px;
       }
+      /* Una pestana por grupo de emojis; la rejilla pinta solo la activa. */
+      #iconpicker-tabs {
+        display: flex;
+        gap: 2px;
+      }
+      #iconpicker-tabs button {
+        flex: 1;
+        font-size: 15px;
+        line-height: 1;
+        padding: 5px 0;
+        background: transparent;
+        border: 0;
+        border-bottom: 2px solid transparent;
+        border-radius: 4px 4px 0 0;
+        cursor: pointer;
+      }
+      #iconpicker-tabs button:hover {
+        background: var(--fill-1);
+      }
+      #iconpicker-tabs button.active {
+        border-bottom-color: var(--accent);
+        background: var(--fill-1);
+      }
       #iconpicker-row {
         display: flex;
         gap: 6px;
       }
-      #iconpicker-emoji-input {
+      #iconpicker-input {
         flex: 1;
         min-width: 0;
         padding: 7px 10px;
-        font-size: 15px;
+        font-size: 13px;
         background: var(--fill-1);
         border: 1px solid var(--line-hi);
         border-radius: 6px;
         color: var(--text);
       }
-      #iconpicker-emoji-input:focus {
+      #iconpicker-input:focus {
         outline: none;
         border-color: var(--accent);
+      }
+      /* Boton cuadrado con el icono de enviar. El ancho fijo gana al 100% que
+         #iconpicker-box da a todos sus .small-btn: era lo que aplastaba el
+         campo hasta dejarlo casi invisible. */
+      #iconpicker-box #iconpicker-send {
+        width: 36px;
+        flex: none;
+        padding: 0;
+        font-size: 15px;
+      }
+      #iconpicker-error {
+        font-size: 12px;
+        color: var(--danger);
+        margin-top: -4px;
+      }
+      #iconpicker-error[hidden] {
+        display: none;
       }
       #iconpicker-box .small-btn {
         width: 100%;
@@ -614,10 +654,11 @@
       }
       #iconpicker-emoji-grid {
         display: grid;
-        grid-template-columns: repeat(6, 1fr);
-        gap: 4px;
-        max-height: 150px;
+        grid-template-columns: repeat(8, 1fr);
+        gap: 3px;
+        height: 180px;
         overflow-y: auto;
+        align-content: start;
         padding: 2px;
       }
       #iconpicker-emoji-grid button {
@@ -770,11 +811,13 @@
     <div id="iconpicker-overlay" hidden>
       <div id="iconpicker-box">
         <div id="iconpicker-title">Cambiar icono</div>
+        <div id="iconpicker-tabs"></div>
         <div id="iconpicker-emoji-grid"></div>
         <div id="iconpicker-row">
-          <input id="iconpicker-emoji-input" placeholder="...o pega/escribe otro emoji" maxlength="8" />
-          <button id="iconpicker-emoji-ok" class="small-btn">Usar</button>
+          <input id="iconpicker-input" placeholder="Pega un emoji o la URL de una imagen" autocomplete="off" spellcheck="false" />
+          <button id="iconpicker-send" class="small-btn" title="Usar este emoji o esta imagen" aria-label="Enviar">➤</button>
         </div>
+        <div id="iconpicker-error" hidden></div>
         <button id="iconpicker-image-btn" class="small-btn">🖼 Elegir imagen...</button>
         <button id="iconpicker-reset-btn" class="small-btn">Usar por defecto</button>
         <button id="iconpicker-cancel" class="small-btn">Cancelar</button>
@@ -782,6 +825,7 @@
     </div>
 
     <script src="iconView.js"></script>
+    <script src="emojiData.js"></script>
     <script src="treeMove.js"></script>
     <script src="settings.js"></script>
   </body>

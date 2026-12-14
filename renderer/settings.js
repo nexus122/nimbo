@@ -82,38 +82,60 @@ function showPrompt(title, defaultValue = '', multiline = false) {
 }
 
 // El panel de emojis de Windows (Win+.) no es fiable dentro de Electron en
-// modo desarrollo, asi que ofrecemos una rejilla propia con emojis comunes
-// ademas del campo de texto libre (para pegar cualquier otro).
-const EMOJI_CHOICES = [
-  '📁', '🗂️', '🎮', '🎵', '🎨', '📷',
-  '💼', '🛠️', '🌐', '💬', '📊', '🔒',
-  '⚙️', '🏠', '📚', '🎯', '🧩', '🛒',
-  '📝', '🔥', '⭐', '❤️', '🎬', '🏆',
-  '🚀', '💡', '🔗', '📅', '🖥️', '📱',
+// modo desarrollo, asi que la paleta es propia: una pestana por grupo con la
+// lista de Unicode (emojiData.js, generada) y, delante, unos sugeridos para
+// iconos de carpeta/programa, que es lo que mas se busca.
+const EMOJI_SUGGESTED = [
+  '📁', '🗂️', '🎮', '🎵', '🎨', '📷', '💼', '🛠️',
+  '🌐', '💬', '📊', '🔒', '⚙️', '🏠', '📚', '🎯',
+  '🧩', '🛒', '📝', '🔥', '⭐', '❤️', '🎬', '🏆',
+  '🚀', '💡', '🔗', '📅', '🖥️', '📱', '📧', '🎧',
 ];
+const EMOJI_TABS = [{ name: 'Sugeridos', icon: '⭐', emojis: EMOJI_SUGGESTED }, ...EMOJI_GROUPS];
 
-function populateEmojiGrid() {
+function renderEmojiGrid(tabIndex) {
   const grid = document.getElementById('iconpicker-emoji-grid');
-  if (grid.childElementCount > 0) return; // solo una vez
-  EMOJI_CHOICES.forEach((emoji) => {
+  const frag = document.createDocumentFragment();
+  EMOJI_TABS[tabIndex].emojis.forEach((emoji) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.textContent = emoji;
     btn.dataset.emoji = emoji;
-    grid.appendChild(btn);
+    frag.appendChild(btn);
+  });
+  grid.replaceChildren(frag);
+  grid.scrollTop = 0;
+  document.querySelectorAll('#iconpicker-tabs button').forEach((b, i) => b.classList.toggle('active', i === tabIndex));
+}
+
+function populateEmojiTabs() {
+  const tabs = document.getElementById('iconpicker-tabs');
+  if (tabs.childElementCount > 0) return; // solo una vez
+  EMOJI_TABS.forEach((tab, i) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = tab.icon;
+    btn.title = tab.name;
+    btn.dataset.tab = i;
+    tabs.appendChild(btn);
   });
 }
 
-// Resuelve a: un string (emoji elegido/escrito o data-URL de imagen elegida),
-// 'reset' (volver al icono por defecto del tipo), o null (cancelado).
+// Resuelve a: un string (emoji elegido/escrito o data-URL de imagen elegida o
+// descargada), 'reset' (volver al icono por defecto del tipo), o null
+// (cancelado).
 function showIconPicker() {
-  populateEmojiGrid();
+  populateEmojiTabs();
+  renderEmojiGrid(0);
   return new Promise((resolve) => {
     const overlay = document.getElementById('iconpicker-overlay');
-    const emojiInput = document.getElementById('iconpicker-emoji-input');
-    emojiInput.value = '';
+    const input = document.getElementById('iconpicker-input');
+    const sendBtn = document.getElementById('iconpicker-send');
+    const errorEl = document.getElementById('iconpicker-error');
+    input.value = '';
+    errorEl.hidden = true;
     overlay.hidden = false;
-    emojiInput.focus();
+    input.focus();
 
     const ac = new AbortController();
     const signal = ac.signal;
@@ -123,18 +145,51 @@ function showIconPicker() {
       resolve(value);
     };
     const on = (id, ev, fn) => document.getElementById(id).addEventListener(ev, fn, { signal });
-    const okEmoji = () => done(emojiInput.value.trim() || null);
+    const showError = (message) => {
+      errorEl.textContent = message;
+      errorEl.hidden = false;
+    };
 
+    // Un solo campo para dos cosas: emoji (se usa tal cual) o URL (se baja la
+    // imagen y se guarda, ver iconFetch.js). Mientras baja se bloquea el
+    // boton para que un doble Enter no lance dos descargas.
+    let busy = false;
+    const submit = async () => {
+      if (busy) return;
+      errorEl.hidden = true;
+      const parsed = parseIconInput(input.value);
+      if (!parsed) return;
+      if (parsed.kind === 'error') return showError(parsed.message);
+      if (parsed.kind === 'emoji') return done(parsed.value);
+
+      busy = true;
+      sendBtn.disabled = true;
+      sendBtn.textContent = '…';
+      try {
+        const res = await window.nimbo.fetchIconUrl(parsed.value);
+        if (res.ok) done(res.dataUrl);
+        else showError(res.error);
+      } finally {
+        busy = false;
+        sendBtn.disabled = false;
+        sendBtn.textContent = '➤';
+      }
+    };
+
+    on('iconpicker-tabs', 'click', (e) => {
+      const btn = e.target.closest('button[data-tab]');
+      if (btn) renderEmojiGrid(Number(btn.dataset.tab));
+    });
     on('iconpicker-emoji-grid', 'click', (e) => {
       const btn = e.target.closest('button[data-emoji]');
       if (btn) done(btn.dataset.emoji);
     });
-    on('iconpicker-emoji-ok', 'click', okEmoji);
+    on('iconpicker-send', 'click', submit);
     on('iconpicker-image-btn', 'click', async () => done((await window.nimbo.pickIconFile()) || null));
     on('iconpicker-reset-btn', 'click', () => done('reset'));
     on('iconpicker-cancel', 'click', () => done(null));
-    emojiInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') okEmoji();
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') submit();
       if (e.key === 'Escape') done(null);
     }, { signal });
   });
