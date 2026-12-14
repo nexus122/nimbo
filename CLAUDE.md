@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 npm start                # arranca en desarrollo (electron .) - no abre ventana, vive en la bandeja
-npm test                 # los cuatro checks: radial, appscanner, config, processutils
+npm test                 # todos los test_*.js (ver package.json); test_main.js carga main.js con un electron de mentira
 node test_config.js      # un solo check (assert de node, sin framework)
 npm run pack             # dist/win-unpacked/Nimbo.exe (el camino normal)
 npm run dist             # ademas instalador NSIS - necesita Modo desarrollador o terminal admin

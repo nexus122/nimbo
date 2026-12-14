@@ -9,6 +9,7 @@ const configFile = require('./config');
 const { fetchIconAsDataUrl } = require('./iconFetch');
 const { fetchFavicon } = require('./faviconFetch');
 const { serializeWheel, parseWheelsFile, prepareImported } = require('./wheelsIO');
+const { checkForUpdate } = require('./updateCheck');
 const { powershellArgs, powershellArgsUtf8, looksDestructive, runPowerShell, POWERSHELL } = require('./scriptRunner');
 
 // Evita un crash nativo conocido de Electron en Windows 10/11: la feature
@@ -168,6 +169,7 @@ ipcMain.on('settings-dirty', (_evt, dirty) => {
 // donde leer un console.error, asi que un fallo se vivia como que Nimbo
 // simplemente no hacia nada.
 function notify(title, content) {
+  updateBalloonShown = false; // quien quiera marcarlo como aviso de version lo hace despues
   console.error(`[${title}] ${content}`);
   if (tray && !tray.isDestroyed()) tray.displayBalloon({ icon: ICON_PATH, title, content });
 }
@@ -248,25 +250,92 @@ function applyAutostart(enabled) {
   }
 }
 
-app.whenReady().then(() => {
-  if (!gotSingleInstanceLock) return; // esta instancia ya se esta cerrando
-  const failed = registerShortcuts();
+// Ajustes sueltos del config (distintos de las ruedas). Con el config
+// degradado (ilegible en este arranque) no se escribe nada: lo que devuelve
+// loadConfig entonces son ruedas vacias, y guardarlas encima borraria las de
+// verdad, que siguen intactas en el fichero. Perder un ajuste es poca cosa.
+function saveSetting(key, value) {
+  const config = loadConfig();
+  if (config.degraded) return;
+  saveConfig({ ...config, [key]: value });
+}
 
-  tray = new Tray(TRAY_ICON);
-  tray.setToolTip('Nimbo');
+// --- Aviso de version nueva (ver updateCheck.js) ---
+// Solo avisa y abre la pagina de la release: no descarga ni instala nada.
+// Se pregunta a GitHub al arrancar y una vez al dia, y se puede apagar desde el
+// menu de la bandeja (por defecto encendido). En desarrollo (`npm start`) no se
+// comprueba: la version de package.json no es la de ninguna release.
+const UPDATE_CHECK_DELAY_MS = 20 * 1000; // que no compita con el arranque
+const UPDATE_CHECK_EVERY_MS = 24 * 60 * 60 * 1000;
+let updateInfo = null; // { version, url } si hay una mas nueva
+let updateBalloonShown = false; // el ultimo globo era el de la actualizacion
+
+const updatesEnabled = () => loadConfig().checkUpdates !== false;
+
+async function runUpdateCheck() {
+  if (!updatesEnabled()) return;
+  const res = await checkForUpdate(app.getVersion());
+  if (!res.ok || !res.available) return;
+  updateInfo = { version: res.version, url: res.url };
+  buildTrayMenu();
+  // Un globo por version: si no lo hacemos asi, avisaria cada vez que se abre
+  // Nimbo hasta que se actualice, y eso es ruido, no un aviso.
+  if (loadConfig().lastNotifiedVersion !== res.version) {
+    notify(`Nimbo ${res.version} disponible`, `Tienes la ${app.getVersion()}. Haz clic aquí para ver qué trae y descargarla.`);
+    updateBalloonShown = true; // despues de notify(), que lo apaga
+    saveSetting('lastNotifiedVersion', res.version);
+  }
+}
+
+function buildTrayMenu() {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'Configurar...', click: createSettingsWindow },
+      ...(updateInfo
+        ? [{ label: `⬆ Nueva versión ${updateInfo.version}: descargar`, click: () => shell.openExternal(updateInfo.url) }]
+        : []),
       {
         label: 'Iniciar con Windows',
         type: 'checkbox',
         checked: getAutostart(),
         click: (menuItem) => applyAutostart(menuItem.checked),
       },
+      {
+        label: 'Avisar de versiones nuevas',
+        type: 'checkbox',
+        checked: updatesEnabled(),
+        click: (menuItem) => {
+          saveSetting('checkUpdates', menuItem.checked);
+          if (menuItem.checked) runUpdateCheck();
+          else {
+            updateInfo = null;
+            buildTrayMenu();
+          }
+        },
+      },
       { type: 'separator' },
       { label: 'Salir', click: () => app.quit() },
     ])
   );
+}
+
+app.whenReady().then(() => {
+  if (!gotSingleInstanceLock) return; // esta instancia ya se esta cerrando
+  const failed = registerShortcuts();
+
+  tray = new Tray(TRAY_ICON);
+  tray.setToolTip(`Nimbo ${app.getVersion()}`);
+  buildTrayMenu();
+  // Clic en el globo de "version nueva" abre la release. Los demas globos (un
+  // script que falla, un atajo ocupado) no abren nada.
+  tray.on('balloon-click', () => {
+    if (updateBalloonShown && updateInfo) shell.openExternal(updateInfo.url);
+  });
+
+  if (app.isPackaged) {
+    setTimeout(runUpdateCheck, UPDATE_CHECK_DELAY_MS);
+    setInterval(runUpdateCheck, UPDATE_CHECK_EVERY_MS);
+  }
 
   // En la app instalada no hay consola donde leer el error de registerShortcuts:
   // sin este globo, un atajo que tiene cogido otro programa se vive como que
