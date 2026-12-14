@@ -66,22 +66,13 @@ assert.strictEqual(names(otra), 'z,F');
 assert.match(moveTreeItem(t, 0, otra, null, 'end', 2), /máximo/);
 assert.strictEqual(names(t), 'a,b');
 
-// containsList: nietos incluidos, y una macro anida igual que una carpeta
+// containsList: nietos incluidos
 const outer = { type: 'folder', items: [{ type: 'folder', items: [] }] };
 assert.strictEqual(containsList(outer, outer.items[0].items), true);
 assert.strictEqual(containsList(outer, []), false);
 assert.strictEqual(containsList({ type: 'app' }, []), false);
-const macro = { type: 'macro', items: [{ type: 'app', items: [] }] };
-assert.strictEqual(containsList(macro, macro.items), true);
 
-// una macro tambien puede recibir un item por drag&drop, como una carpeta
-t = tree();
-const m = { id: '7', type: 'macro', name: 'M', items: [] };
-t.push(m);
-assert.strictEqual(moveTreeItem(t, 0, t, m, 'inside', MAX), null);
-assert.strictEqual(names(m.items), 'a');
-
-// launchCommand: la traduccion a PowerShell que se ve en el boton de comando
+// launchCommand: la traduccion a PowerShell con la que config.js convierte las macros antiguas
 assert.strictEqual(
   launchCommand({ type: 'app', execPath: 'C:\\Apps\\a.exe' }),
   "Start-Process -FilePath 'C:\\Apps\\a.exe'"

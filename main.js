@@ -6,6 +6,7 @@ const { scanApps, appFromPath } = require('./appScanner');
 const { findRunningProcesses, closeProcesses, parseWindowsArgs } = require('./processUtils');
 const configFile = require('./config');
 const { fetchIconAsDataUrl } = require('./iconFetch');
+const { powershellArgs, powershellArgsUtf8, looksDestructive, runPowerShell, POWERSHELL } = require('./scriptRunner');
 
 // Evita un crash nativo conocido de Electron en Windows 10/11: la feature
 // "Native Window Occlusion" choca con ventanas transparentes + always-on-top.
@@ -484,7 +485,7 @@ ipcMain.handle('launch-app', async (_evt, execPath, toggleClose = true, args = '
 ipcMain.handle('run-script', async (_evt, command) => {
   hideRadial();
   try {
-    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], {
+    const child = spawn(POWERSHELL, powershellArgs(command), {
       stdio: ['ignore', 'ignore', 'pipe'],
     });
     // stdio ignorado del todo (como launch-app) dejaria un script roto sin
@@ -498,6 +499,28 @@ ipcMain.handle('run-script', async (_evt, command) => {
   } catch (err) {
     notify('Nimbo: no se pudo ejecutar el script', err.message);
   }
+});
+
+// "Probar" desde el editor de scripts: a diferencia de run-script espera a que
+// acabe y devuelve la salida. Si el script parece apagar, reiniciar, bloquear o
+// borrar, se pregunta antes: probar una plantilla no debe apagarte el equipo.
+// El dialogo lo pone el proceso principal por lo mismo que el de cerrar ajustes
+// (ver createSettingsWindow).
+ipcMain.handle('test-script', async (evt, command) => {
+  command = String(command || '');
+  if (looksDestructive(command)) {
+    const { response } = await dialog.showMessageBox(BrowserWindow.fromWebContents(evt.sender), {
+      type: 'warning',
+      buttons: ['Probar de todos modos', 'Cancelar'],
+      defaultId: 1,
+      cancelId: 1,
+      title: 'Nimbo',
+      message: 'Este script parece apagar, reiniciar, bloquear o borrar cosas.',
+      detail: 'Probarlo lo ejecuta de verdad en este equipo.',
+    });
+    if (response === 1) return { cancelled: true };
+  }
+  return runPowerShell(command, { args: powershellArgsUtf8 });
 });
 
 ipcMain.handle('close-radial', hideRadial);

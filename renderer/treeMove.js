@@ -3,12 +3,11 @@
 // test_treemove.js la prueba con node a secas. settings.js lo carga con un
 // <script> antes que a si mismo, asi que aqui son funciones globales.
 
-// Una carpeta (o macro, que anida igual) no puede acabar dentro de si misma
+// Una carpeta no puede acabar dentro de si misma
 // ni de una descendiente: el arbol quedaria en ciclo y dibujar la rueda no
 // terminaria nunca.
 function containsList(item, list) {
-  const isContainer = item.type === 'folder' || item.type === 'macro';
-  if (!isContainer || !Array.isArray(item.items)) return false;
+  if (item.type !== 'folder' || !Array.isArray(item.items)) return false;
   return item.items === list || item.items.some((child) => containsList(child, list));
 }
 
@@ -34,10 +33,9 @@ function moveTreeItem(src, srcIdx, dest, destItem, zone, max) {
   return null;
 }
 
-// El comando de PowerShell equivalente a lo que hace un item, para que se
-// pueda copiar y usar de punto de partida en un script propio. No es lo que
-// Nimbo ejecuta por dentro para app/link (eso usa el shell de Electron, ver
-// main.js), es solo la traduccion para quien quiera inspirarse.
+// El comando de PowerShell equivalente a lo que hace un item. Lo usa config.js
+// para convertir las macros antiguas en scripts. No es lo que Nimbo ejecuta
+// por dentro para app/link (eso usa el shell de Electron, ver main.js).
 function launchCommand(item) {
   const quote = (s) => `'${String(s).replace(/'/g, "''")}'`;
   if (item.type === 'script') return item.command;

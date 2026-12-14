@@ -41,19 +41,11 @@ function setStatus(text, error = false) {
 
 // window.prompt() no esta soportado en Electron (window.confirm() si), asi
 // que usamos un cuadro de dialogo propio para pedir texto al usuario.
-// `multiline`: textarea en vez de input, para comandos de varias lineas (un
-// input de una sola linea se queda corto para leer codigo).
-function showPrompt(title, defaultValue = '', multiline = false) {
+function showPrompt(title, defaultValue = '') {
   return new Promise((resolve) => {
     const overlay = document.getElementById('prompt-overlay');
-    const box = document.getElementById('prompt-box');
-    const input = document.getElementById('prompt-input');
-    const textarea = document.getElementById('prompt-textarea');
-    const field = multiline ? textarea : input;
+    const field = document.getElementById('prompt-input');
     document.getElementById('prompt-title').textContent = title;
-    input.hidden = multiline;
-    textarea.hidden = !multiline;
-    box.classList.toggle('wide', multiline);
     field.value = defaultValue;
     overlay.hidden = false;
     field.focus();
@@ -74,10 +66,98 @@ function showPrompt(title, defaultValue = '', multiline = false) {
     document.getElementById('prompt-ok').addEventListener('click', ok, { signal });
     document.getElementById('prompt-cancel').addEventListener('click', () => done(null), { signal });
     field.addEventListener('keydown', (e) => {
-      // En el textarea, Enter escribe una linea nueva; solo Escape cierra.
-      if (e.key === 'Enter' && !multiline) ok();
+      if (e.key === 'Enter') ok();
       if (e.key === 'Escape') done(null);
     }, { signal });
+  });
+}
+
+// Editor de scripts: nombre, codigo, plantillas para empezar y "Probar". Un
+// solo dialogo en vez de dos prompts seguidos, para poder ver el nombre y el
+// codigo a la vez y probar sin cerrarlo. Resuelve a { name, command } o null.
+function showScriptEditor({ name = '', command = '' } = {}) {
+  const overlay = document.getElementById('script-overlay');
+  const nameEl = document.getElementById('script-name');
+  const codeEl = document.getElementById('script-code');
+  const templatesEl = document.getElementById('script-templates');
+  const testBtn = document.getElementById('script-test');
+  const resultEl = document.getElementById('script-result');
+
+  // Las plantillas se montan una vez, con <optgroup> por categoria.
+  if (templatesEl.childElementCount === 1) {
+    SCRIPT_TEMPLATES.forEach((g, gi) => {
+      const og = document.createElement('optgroup');
+      og.label = g.group;
+      g.items.forEach((t, ti) => {
+        const opt = document.createElement('option');
+        opt.value = `${gi}.${ti}`;
+        opt.textContent = t.label;
+        og.appendChild(opt);
+      });
+      templatesEl.appendChild(og);
+    });
+  }
+
+  return new Promise((resolve) => {
+    nameEl.value = name;
+    codeEl.value = command;
+    templatesEl.value = '';
+    resultEl.hidden = true;
+    overlay.hidden = false;
+    (name ? codeEl : nameEl).focus();
+
+    const ac = new AbortController();
+    const signal = ac.signal;
+    const done = (value) => {
+      overlay.hidden = true;
+      ac.abort();
+      resolve(value);
+    };
+    const on = (id, ev, fn) => document.getElementById(id).addEventListener(ev, fn, { signal });
+
+    on('script-templates', 'change', () => {
+      const [gi, ti] = templatesEl.value.split('.').map(Number);
+      const template = SCRIPT_TEMPLATES[gi] && SCRIPT_TEMPLATES[gi].items[ti];
+      templatesEl.value = '';
+      if (!template) return;
+      codeEl.value = insertSnippet(codeEl.value, template.code);
+      codeEl.focus();
+    });
+
+    // "Probar" ejecuta el script de verdad. Mientras corre se bloquea el boton
+    // para que no se lance dos veces, y el resultado se queda a la vista en
+    // el propio dialogo.
+    on('script-test', 'click', async () => {
+      const code = codeEl.value.trim();
+      if (!code) return;
+      testBtn.disabled = true;
+      testBtn.textContent = '⏳ Probando…';
+      try {
+        const shown = describeResult(await window.nimbo.testScript(code));
+        resultEl.hidden = !shown;
+        if (shown) {
+          resultEl.textContent = shown.text;
+          resultEl.dataset.kind = shown.kind;
+        }
+      } finally {
+        testBtn.disabled = false;
+        testBtn.textContent = '▶ Probar';
+      }
+    });
+
+    on('script-ok', 'click', () => {
+      const n = nameEl.value.trim();
+      const c = codeEl.value.trim();
+      if (!n || !c) {
+        resultEl.hidden = false;
+        resultEl.dataset.kind = 'error';
+        resultEl.textContent = !n ? 'Ponle un nombre al script.' : 'Escribe qué tiene que hacer: usa una plantilla o pega tu comando.';
+        return;
+      }
+      done({ name: n, command: c });
+    });
+    on('script-cancel', 'click', () => done(null));
+    overlay.addEventListener('keydown', (e) => { if (e.key === 'Escape') done(null); }, { signal });
   });
 }
 
@@ -288,7 +368,7 @@ async function init() {
 function walkItems(items, fn) {
   items.forEach((it) => {
     fn(it);
-    if ((it.type === 'folder' || it.type === 'macro') && Array.isArray(it.items)) walkItems(it.items, fn);
+    if (it.type === 'folder' && Array.isArray(it.items)) walkItems(it.items, fn);
   });
 }
 
@@ -438,7 +518,7 @@ function renderWheelEditor(wheel, main) {
   // boton que no hace nada. Pliega salvo que ya este todo plegado.
   const folderIds = [];
   walkItems(wheel.items, (it) => {
-    if (it.type === 'folder' || it.type === 'macro') folderIds.push(it.id);
+    if (it.type === 'folder') folderIds.push(it.id);
   });
   if (folderIds.length > 0) {
     const allCollapsed = folderIds.every((id) => collapsed.has(id));
@@ -464,10 +544,8 @@ function renderWheelEditor(wheel, main) {
 function renderTree(items, container, depth) {
   items.forEach((item, idx) => {
     const isFolder = item.type === 'folder';
-    const isMacro = item.type === 'macro';
-    const isContainer = isFolder || isMacro;
-    if (isContainer && !Array.isArray(item.items)) item.items = [];
-    const isCollapsed = isContainer && collapsed.has(item.id);
+    if (isFolder && !Array.isArray(item.items)) item.items = [];
+    const isCollapsed = isFolder && collapsed.has(item.id);
 
     const row = document.createElement('div');
     row.className = 'tree-row';
@@ -475,12 +553,11 @@ function renderTree(items, container, depth) {
     row.draggable = true;
     attachDrag(row, items, item);
 
-    // Flecha de plegado. En lo que no es carpeta ni macro se queda un hueco
-    // vacio del mismo ancho para que las columnas de todas las filas sigan
-    // alineadas.
-    const caret = document.createElement(isContainer ? 'button' : 'span');
+    // Flecha de plegado. En lo que no es carpeta se queda un hueco vacio del
+    // mismo ancho para que las columnas de todas las filas sigan alineadas.
+    const caret = document.createElement(isFolder ? 'button' : 'span');
     caret.className = 'tree-caret';
-    if (isContainer) {
+    if (isFolder) {
       caret.textContent = isCollapsed ? '▸' : '▾';
       caret.title = isCollapsed ? `Desplegar (${item.items.length})` : 'Plegar';
       caret.addEventListener('click', () => {
@@ -535,7 +612,7 @@ En la rueda no hara nada.`;
     if (item.type === 'link' || item.type === 'script') {
       const urlSpan = document.createElement('span');
       urlSpan.className = 'tree-url';
-      urlSpan.textContent = item.type === 'link' ? item.url : item.command;
+      urlSpan.textContent = item.type === 'link' ? item.url : scriptSummary(item.command);
       row.appendChild(urlSpan);
     }
 
@@ -566,24 +643,21 @@ En la rueda no hara nada.`;
     });
     row.appendChild(renameBtn);
 
-    if (item.type === 'app' || item.type === 'link' || item.type === 'script') {
-      const cmdBtn = document.createElement('button');
-      cmdBtn.className = 'tree-icon-btn';
-      cmdBtn.textContent = '🖥️';
-      cmdBtn.title = item.type === 'script' ? 'Editar comando' : 'Ver comando equivalente en PowerShell';
-      cmdBtn.addEventListener('click', async () => {
-        if (item.type === 'script') {
-          const command = await showPrompt('Comando de PowerShell:', item.command, true);
-          if (!command) return;
-          item.command = command;
-          renderAll();
-        } else {
-          // Solo lectura: es para copiar o para partir de ahi al escribir un
-          // script propio, no cambia como lanza Nimbo este item por dentro.
-          await showPrompt('Comando equivalente (cópialo si quieres):', launchCommand(item), true);
-        }
+    // Editar el script: nombre y codigo juntos, con las plantillas a mano. Los
+    // programas y enlaces no tienen nada que editar aqui.
+    if (item.type === 'script') {
+      const editBtn = document.createElement('button');
+      editBtn.className = 'tree-icon-btn';
+      editBtn.textContent = '📝';
+      editBtn.title = 'Editar script';
+      editBtn.addEventListener('click', async () => {
+        const result = await showScriptEditor({ name: item.name, command: item.command });
+        if (!result) return;
+        item.name = result.name;
+        item.command = result.command;
+        renderAll();
       });
-      row.appendChild(cmdBtn);
+      row.appendChild(editBtn);
     }
 
     // Subir/bajar se quedan aunque se pueda arrastrar: para moverse un puesto
@@ -627,15 +701,12 @@ En la rueda no hara nada.`;
 
     container.appendChild(row);
 
-    if (isContainer && !isCollapsed) {
+    if (isFolder && !isCollapsed) {
       const sub = document.createElement('div');
       container.appendChild(sub);
       renderTree(item.items, sub, depth + 1);
 
-      // Una macro se queda plana: carpetas y macros dentro de una macro no
-      // tendrian nada que ejecutar (macroSteps las descarta), asi que no se
-      // ofrece anidar mas.
-      const actions = makeActionsRow(item.items, !isMacro);
+      const actions = makeActionsRow(item.items);
       actions.style.marginLeft = `${(depth + 1) * 18}px`;
       container.appendChild(actions);
     }
@@ -648,7 +719,7 @@ En la rueda no hara nada.`;
 function dropZone(e, row, item) {
   const rect = row.getBoundingClientRect();
   const p = (e.clientY - rect.top) / rect.height;
-  if (item.type === 'folder' || item.type === 'macro') return p < 0.3 ? 'before' : p > 0.7 ? 'after' : 'inside';
+  if (item.type === 'folder') return p < 0.3 ? 'before' : p > 0.7 ? 'after' : 'inside';
   return p < 0.5 ? 'before' : 'after';
 }
 
@@ -699,9 +770,7 @@ function attachDrag(row, items, item) {
 }
 
 // Todos los "+ Anadir" pasan por aqui, asi el tope se aplica en un solo sitio.
-// `allowNesting` = false dentro de una macro: ahi solo tienen sentido
-// programas y enlaces, ver el comentario en la llamada.
-function makeActionsRow(targetItems, allowNesting = true) {
+function makeActionsRow(targetItems) {
   const actions = document.createElement('div');
   actions.className = 'tree-actions';
 
@@ -724,34 +793,21 @@ function makeActionsRow(targetItems, allowNesting = true) {
 
   actions.appendChild(
     makeAddButton(targetItems, '+ Añadir script', async () => {
-      const name = await showPrompt('Nombre del script:');
-      if (!name) return;
-      const command = await showPrompt('Comando de PowerShell:', '', true);
-      if (!command) return;
-      targetItems.push({ id: newId(), type: 'script', name, command });
+      const result = await showScriptEditor();
+      if (!result) return;
+      targetItems.push({ id: newId(), type: 'script', name: result.name, command: result.command });
       renderAll();
     })
   );
 
-  if (allowNesting) {
-    actions.appendChild(
-      makeAddButton(targetItems, '+ Añadir carpeta', async () => {
-        const name = await showPrompt('Nombre de la carpeta:');
-        if (!name) return;
-        targetItems.push({ id: newId(), type: 'folder', name, items: [] });
-        renderAll();
-      })
-    );
-
-    actions.appendChild(
-      makeAddButton(targetItems, '+ Añadir macro', async () => {
-        const name = await showPrompt('Nombre de la macro:');
-        if (!name) return;
-        targetItems.push({ id: newId(), type: 'macro', name, items: [] });
-        renderAll();
-      })
-    );
-  }
+  actions.appendChild(
+    makeAddButton(targetItems, '+ Añadir carpeta', async () => {
+      const name = await showPrompt('Nombre de la carpeta:');
+      if (!name) return;
+      targetItems.push({ id: newId(), type: 'folder', name, items: [] });
+      renderAll();
+    })
+  );
 
   const count = document.createElement('span');
   count.className = 'items-count' + (targetItems.length >= MAX_ITEMS ? ' full' : '');

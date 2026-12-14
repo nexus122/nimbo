@@ -3,7 +3,7 @@
 // probarlo con node a secas (test_iconview.js). Cada renderer lo carga con un
 // <script> antes que a si mismo, asi que aqui es una funcion global.
 
-const DEFAULT_EMOJI = { folder: '📁', macro: '⚡', script: '📜', link: '🔗' };
+const DEFAULT_EMOJI = { folder: '📁', script: '📜', link: '🔗' };
 
 // Devuelve { kind: 'image' | 'emoji', value }.
 //
@@ -11,7 +11,7 @@ const DEFAULT_EMOJI = { folder: '📁', macro: '⚡', script: '📜', link: '�
 // .exe al anadirlo y no se toca nunca; `customIcon` es lo que elige el
 // usuario encima. Asi "Usar por defecto" solo borra `customIcon` y el icono
 // original sigue ahi, sin tener que volver a leerlo del ejecutable (que puede
-// haberse movido). Carpetas, macros, scripts y enlaces no tienen icono
+// haberse movido). Carpetas, scripts y enlaces no tienen icono
 // original, y siguen guardando su eleccion en `icon` como siempre.
 function iconView(item) {
   const chosen = item.type === 'app' ? item.customIcon : item.icon;

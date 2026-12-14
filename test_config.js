@@ -3,7 +3,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { loadConfig, saveConfig } = require('./config');
+const { loadConfig, saveConfig, migrateMacros } = require('./config');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nimbo-config-test-'));
 
@@ -76,6 +76,70 @@ saveConfig(p5, guardado);
 const c5 = loadConfig(p5);
 assert.strictEqual(c5.theme, 'dark');
 assert.strictEqual(c5.wheels[0].name, 'X');
+
+// --- las macros se convierten en scripts, tambien dentro de carpetas ---
+const p7 = path.join(dir, 'macros.json');
+const antes = {
+  wheels: [
+    {
+      id: 'w1',
+      name: 'R',
+      shortcut: '',
+      items: [
+        {
+          id: 'm1',
+          type: 'macro',
+          name: 'Modo trabajo',
+          items: [
+            { id: 'a', type: 'app', name: 'Code', execPath: 'C:\\Apps\\code.exe', args: '--nueva' },
+            { id: 'b', type: 'link', name: 'Jira', url: 'https://jira.example.com' },
+            { id: 'c', type: 'script', name: 'S', command: 'Start-Sleep 1\nGet-Date' },
+            { id: 'd', type: 'folder', name: 'no se ejecuta', items: [] },
+          ],
+        },
+        { id: 'f1', type: 'folder', name: 'Carpeta', items: [{ id: 'm2', type: 'macro', name: 'Vacia', icon: '🚀', items: [] }] },
+        { id: 'k', type: 'app', name: 'Intacto', execPath: 'C:\\k.exe' },
+      ],
+    },
+  ],
+  theme: 'dark',
+};
+fs.writeFileSync(p7, JSON.stringify(antes));
+const c7 = loadConfig(p7);
+const [m1, f1, k] = c7.wheels[0].items;
+assert.strictEqual(m1.type, 'script');
+assert.strictEqual(m1.id, 'm1', 'conserva el id');
+assert.strictEqual(m1.name, 'Modo trabajo');
+assert.strictEqual(m1.icon, '⚡', 'conserva el rayo como icono propio');
+assert.strictEqual(m1.items, undefined, 'ya no anida');
+assert.strictEqual(
+  m1.command,
+  [
+    '# Modo trabajo (antes era una macro)',
+    "Start-Process -FilePath 'C:\\Apps\\code.exe' -ArgumentList '--nueva'",
+    'Start-Sleep -Milliseconds 800',
+    "Start-Process 'https://jira.example.com'",
+    'Start-Sleep -Milliseconds 800',
+    'Start-Sleep 1\nGet-Date',
+  ].join('\n'),
+  'un paso por linea, con la espera entre ellos y sin la carpeta anidada'
+);
+assert.strictEqual(f1.type, 'folder', 'las carpetas siguen siendo carpetas');
+assert.strictEqual(f1.items[0].type, 'script', 'convierte las macros de dentro de carpetas');
+assert.strictEqual(f1.items[0].icon, '🚀', 'respeta el icono que ya tuviera');
+assert.strictEqual(f1.items[0].command, '# Vacia (antes era una macro)', 'una macro vacia queda en un script que no hace nada');
+assert.deepStrictEqual(k, antes.wheels[0].items[2], 'lo que no es macro no se toca');
+assert.strictEqual(c7.theme, 'dark', 'el resto del config sobrevive');
+// quedo guardado, con copia del original
+assert.strictEqual(JSON.parse(fs.readFileSync(p7, 'utf-8')).wheels[0].items[0].type, 'script');
+const copia = path.join(dir, 'macros.antes-de-macros.json');
+assert.deepStrictEqual(JSON.parse(fs.readFileSync(copia, 'utf-8')), antes, 'copia del original');
+// una segunda carga no cambia nada ni pisa la copia
+const mtime = fs.statSync(copia).mtimeMs;
+assert.deepStrictEqual(loadConfig(p7), c7);
+assert.strictEqual(fs.statSync(copia).mtimeMs, mtime);
+// migrateMacros sola: sin macros devuelve false
+assert.strictEqual(migrateMacros([{ items: [{ type: 'app' }] }, {}]), false);
 
 // --- escritura atomica: no debe quedar ningun .tmp suelto ---
 assert.ok(!fs.readdirSync(dir).some((f) => f.endsWith('.tmp')), 'no deben quedar ficheros .tmp');
