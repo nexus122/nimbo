@@ -21,13 +21,16 @@ llamas.
 
 - **Varias ruedas, un atajo cada una.** Una para el trabajo, otra para juegos,
   otra para lo que quieras. Cada una con su propia combinación de teclas.
-- **Cinco tipos de elemento:** programas instalados, enlaces web, carpetas
-  (que se pueden anidar, para agrupar sin llenar la rueda), macros y scripts.
-- **Macros:** una lista de programas, enlaces y/o scripts que se abren de uno
-  en uno al activarla, en cola, no todos de golpe.
-- **Scripts:** un comando de PowerShell que escribes tú. Cada programa y
-  enlace tiene un botón para ver su comando equivalente, como punto de
-  partida.
+- **Cuatro tipos de elemento:** programas instalados, enlaces web, carpetas
+  (que se pueden anidar, para agrupar sin llenar la rueda) y scripts.
+- **Scripts:** un comando de PowerShell que escribes tú, para todo lo que un
+  clic simple no cubre: abrir varias cosas en cola, cerrar un programa, bloquear
+  el equipo, cambiar el volumen... El editor trae **plantillas** (programas,
+  archivos y web, sistema, portapapeles) para empezar sin saber PowerShell, y un
+  botón **Probar** que lo ejecuta y te enseña el resultado sin salir de ahí. Si
+  el script parece apagar, reiniciar, bloquear o borrar, Probar te pregunta
+  antes. Las **macros** de versiones anteriores se convierten solas en scripts
+  al arrancar (con copia del config original en `config.antes-de-macros.json`).
 - **Se maneja con teclado.** Flechas para moverte por el anillo, `1`-`9` para
   ir directo a un elemento, `Enter` para abrir, `Esc` para salir o retroceder.
 - **Toggle:** si el programa ya está abierto, volver a pulsarlo lo cierra.
@@ -235,8 +238,10 @@ main.js            Proceso principal: ventanas, atajos globales, bandeja, IPC
 preload.js         Puente aislado renderer ↔ main (window.nimbo)
 appScanner.js      Escaneo del menú Inicio y alta de programas sueltos
 processUtils.js    Detectar y cerrar procesos ya en marcha
+scriptRunner.js    Lanzar PowerShell y probar un script con tope de tiempo (testeable)
 iconFetch.js       Descargar una imagen por URL y devolverla como data-URL (testeable)
 tools/gen-emojis.js  Regenera renderer/emojiData.js desde la lista oficial de Unicode
+tools/check-script-templates.js  Pasa las plantillas de script por el parser de PowerShell
 assets/
   logo.svg              La marca sobre transparente (bandeja)
   icon.svg / icon.png   Icono de aplicacion, con fondo (ventanas e instalador)
@@ -249,6 +254,7 @@ renderer/
   treeMove.js           Mover items en el árbol de ajustes (puro, testeable)
   iconView.js           Qué icono se pinta y cómo se interpreta el campo del selector
   emojiData.js          La paleta de emojis (generada, no editar a mano)
+  scriptHelp.js         Plantillas de script y formato del resultado de Probar (puro, testeable)
 preview/themes.html   Las tres paletas lado a lado, sin arrancar la app
 preview/logo.html     La marca a sus tamanos reales, incluido el de 16 px
 test_radial.js        Check de la navegación del anillo
@@ -256,6 +262,8 @@ test_appscanner.js    Check del alta de programas
 test_treemove.js      Check de reordenar y meter/sacar de carpetas
 test_iconview.js      Check de qué icono se pinta y de lo que se escribe en el selector
 test_iconfetch.js     Check de la descarga de iconos por URL, contra un servidor local
+test_scripthelp.js    Check de las plantillas y del resultado de Probar
+test_scriptrunner.js  Check de cómo se lanza PowerShell, el tope de tiempo y el aviso previo
 test_preload.js       Check de que main.js y preload.js exponen los mismos canales
 ```
 

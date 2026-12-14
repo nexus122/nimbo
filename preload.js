@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('nimbo', {
   launchApp: (execPath, toggleClose, args) => ipcRenderer.invoke('launch-app', execPath, toggleClose, args),
   openLink: (url) => ipcRenderer.invoke('open-link', url),
   runScript: (command) => ipcRenderer.invoke('run-script', command),
+  testScript: (command) => ipcRenderer.invoke('test-script', command),
   closeRadial: () => ipcRenderer.invoke('close-radial'),
   openSettings: () => ipcRenderer.invoke('open-settings'),
 });

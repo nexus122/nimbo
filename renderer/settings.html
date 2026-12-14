@@ -518,10 +518,6 @@
         border: 1px solid var(--fill-2);
         padding: 16px;
       }
-      /* Comandos: el input de una linea se queda corto para leer codigo. */
-      #prompt-box.wide {
-        width: 480px;
-      }
       #prompt-title {
         font-size: 13px;
         margin-bottom: 10px;
@@ -540,28 +536,100 @@
         outline: none;
         border-color: var(--accent);
       }
-      #prompt-textarea {
-        width: 100%;
-        min-height: 130px;
-        padding: 8px 10px;
-        font-size: 12.5px;
-        font-family: 'Cascadia Mono', Consolas, monospace;
-        line-height: 1.5;
-        background: var(--fill-1);
-        border: 1px solid var(--line-hi);
-        border-radius: 6px;
-        color: var(--text);
-        margin-bottom: 12px;
-        resize: vertical;
-      }
-      #prompt-textarea:focus {
-        outline: none;
-        border-color: var(--accent);
-      }
       #prompt-actions {
         display: flex;
         justify-content: flex-end;
         gap: 8px;
+      }
+
+      #script-overlay {
+        position: fixed;
+        inset: 0;
+        background: var(--scrim);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 10;
+      }
+      #script-overlay[hidden] {
+        display: none;
+      }
+      #script-box {
+        width: 560px;
+        max-width: calc(100vw - 32px);
+        max-height: calc(100vh - 32px);
+        overflow-y: auto;
+        background: var(--surface);
+        border-radius: 10px;
+        border: 1px solid var(--fill-2);
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      #script-title {
+        font-size: 13px;
+      }
+      #script-name,
+      #script-templates,
+      #script-code {
+        background: var(--fill-1);
+        border: 1px solid var(--line-hi);
+        border-radius: 6px;
+        color: var(--text);
+        font-size: 13px;
+      }
+      #script-name {
+        padding: 7px 10px;
+      }
+      #script-templates {
+        padding: 6px 8px;
+      }
+      #script-code {
+        flex: none;
+        min-height: 190px;
+        padding: 8px 10px;
+        font-size: 12.5px;
+        font-family: 'Cascadia Mono', Consolas, monospace;
+        line-height: 1.5;
+        resize: vertical;
+      }
+      #script-name:focus,
+      #script-templates:focus,
+      #script-code:focus {
+        outline: none;
+        border-color: var(--accent);
+      }
+      #script-result {
+        flex: none;
+        margin: 0;
+        padding: 8px 10px;
+        max-height: 140px;
+        overflow: auto;
+        font-size: 12px;
+        font-family: 'Cascadia Mono', Consolas, monospace;
+        white-space: pre-wrap;
+        border-radius: 6px;
+        background: var(--fill-1);
+        border: 1px solid var(--line-hi);
+      }
+      #script-result[hidden] {
+        display: none;
+      }
+      #script-result[data-kind='ok'] {
+        border-color: var(--accent-line);
+      }
+      #script-result[data-kind='error'] {
+        color: var(--danger);
+        background: var(--danger-bg);
+        border-color: var(--danger-line);
+      }
+      #script-actions {
+        display: flex;
+        gap: 8px;
+      }
+      #script-actions .spacer {
+        flex: 1;
       }
 
       #iconpicker-overlay {
@@ -800,10 +868,27 @@
       <div id="prompt-box">
         <div id="prompt-title"></div>
         <input id="prompt-input" />
-        <textarea id="prompt-textarea" rows="7" spellcheck="false" hidden></textarea>
         <div id="prompt-actions">
           <button id="prompt-cancel" class="small-btn">Cancelar</button>
           <button id="prompt-ok" class="small-btn">Aceptar</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="script-overlay" hidden>
+      <div id="script-box">
+        <div id="script-title">Script de PowerShell</div>
+        <input id="script-name" placeholder="Nombre del script" autocomplete="off" />
+        <select id="script-templates" aria-label="Insertar una plantilla">
+          <option value="">➕ Insertar una plantilla…</option>
+        </select>
+        <textarea id="script-code" spellcheck="false" placeholder="Qué tiene que hacer, en PowerShell. Empieza con una plantilla de arriba si no sabes por dónde."></textarea>
+        <pre id="script-result" hidden></pre>
+        <div id="script-actions">
+          <button id="script-test" class="small-btn" title="Ejecuta el script ahora, de verdad">▶ Probar</button>
+          <span class="spacer"></span>
+          <button id="script-cancel" class="small-btn">Cancelar</button>
+          <button id="script-ok" class="small-btn">Aceptar</button>
         </div>
       </div>
     </div>
@@ -826,6 +911,7 @@
 
     <script src="iconView.js"></script>
     <script src="emojiData.js"></script>
+    <script src="scriptHelp.js"></script>
     <script src="treeMove.js"></script>
     <script src="settings.js"></script>
   </body>
