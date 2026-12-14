@@ -6,7 +6,6 @@ const MAX_ITEMS = 8;
 
 let wheels = [];
 let selectedWheelId = null;
-let scannedAppsCache = null;
 let pickerTargetItems = null;
 
 // Carpetas plegadas, por id. Es estado de la ventana y no de la config a
@@ -996,50 +995,31 @@ function startCapture(owner, btn, idleText = '(sin asignar) — click para asign
   window.addEventListener('keydown', handler, true);
 }
 
-// --- Picker de programas (escaneo perezoso) ---
+// --- Picker de programas ---
 
-// Abrir el picker ya no dispara el escaneo: recorrer todo el menu Inicio
-// tarda varios segundos y casi nunca hace falta, porque normalmente ya sabes
-// que programa quieres. El escaneo es ahora una opcion mas, bajo peticion.
+// Tres caminos y ninguno escanea nada: examinar, pegar la ruta (o escribirla)
+// y arrastrar. Hubo antes un buscador entre los instalados, pero recorrer el
+// menu Inicio tardaba varios segundos con la ventana bloqueada y casi nunca
+// hacia falta, porque ya sabes que programa quieres.
 function openPicker(targetItems) {
   pickerTargetItems = targetItems;
   document.getElementById('picker-overlay').hidden = false;
   document.getElementById('picker-note').textContent = '';
-  const searchInput = document.getElementById('picker-search');
-  searchInput.value = '';
-  searchInput.disabled = !scannedAppsCache;
-
-  if (scannedAppsCache) {
-    document.getElementById('picker-empty').hidden = true;
-    renderPickerList('');
-    searchInput.focus();
-  } else {
-    document.getElementById('picker-empty').hidden = false;
-    document.getElementById('picker-list').innerHTML = '';
-  }
+  const pathInput = document.getElementById('picker-path');
+  pathInput.value = '';
+  pathInput.focus();
 }
 
-async function runScan() {
-  const listEl = document.getElementById('picker-list');
-  document.getElementById('picker-empty').hidden = true;
-  if (scannedAppsCache) {
-    // Ya escaneado en esta sesion: no repetimos los segundos de espera. Para
-    // ver programas instalados despues, se reabre la ventana de ajustes.
-    renderPickerList(document.getElementById('picker-search').value);
-    return;
-  }
-  listEl.textContent = 'Escaneando programas instalados...';
-  try {
-    scannedAppsCache = await window.nimbo.scanApps();
-  } catch (err) {
-    listEl.textContent = 'No se pudo escanear los programas instalados.';
-    console.error(err);
-    return;
-  }
-  const searchInput = document.getElementById('picker-search');
-  searchInput.disabled = false;
-  renderPickerList('');
-  searchInput.focus();
+function closePicker() {
+  document.getElementById('picker-overlay').hidden = true;
+}
+
+// Dentro del selector el mensaje sale en el propio panel: la barra de estado
+// de la cabecera queda tapada por el.
+function reportAdd(text, error) {
+  setStatus(text, error);
+  const pickerOpen = !document.getElementById('picker-overlay').hidden;
+  if (pickerOpen) document.getElementById('picker-note').textContent = error ? text : '';
 }
 
 // Anade un programa ya resuelto por el proceso principal. Devuelve true si
@@ -1047,100 +1027,45 @@ async function runScan() {
 function addResolvedApp(targetItems, result) {
   if (!result) return false; // el usuario ha cancelado el dialogo
   if (result.error) {
-    setStatus(result.error, true);
+    reportAdd(result.error, true);
     return false;
   }
   if (targetItems.length >= MAX_ITEMS) {
-    setStatus(`Este nivel ya tiene el máximo de ${MAX_ITEMS} elementos.`, true);
+    reportAdd(`Este nivel ya tiene el máximo de ${MAX_ITEMS} elementos.`, true);
     return false;
   }
   if (targetItems.some((it) => it.type === 'app' && it.execPath === result.app.execPath)) {
-    setStatus(`"${result.app.name}" ya está en este nivel.`, true);
+    reportAdd(`"${result.app.name}" ya está en este nivel.`, true);
     return false;
   }
   targetItems.push({ id: newId(), type: 'app', ...result.app, toggleClose: true });
   renderAll();
-  setStatus(`Añadido "${result.app.name}".`);
+  reportAdd(`Añadido "${result.app.name}".`, false);
   return true;
 }
 
-function renderPickerList(filter) {
-  if (!scannedAppsCache) return; // el escaneo aun no ha terminado
-  const listEl = document.getElementById('picker-list');
-  listEl.innerHTML = '';
-  const f = filter.trim().toLowerCase();
-  const filtered = scannedAppsCache.filter((a) => a.name.toLowerCase().includes(f));
-
-  if (filtered.length === 0) {
-    listEl.textContent = 'Sin resultados.';
-    return;
-  }
-
-  filtered.forEach((a) => {
-    const already = pickerTargetItems.some((it) => it.type === 'app' && it.execPath === a.execPath);
-    const item = document.createElement('div');
-    item.className = 'picker-item' + (already ? ' added' : '');
-
-    const img = document.createElement('img');
-    img.src = a.icon || '';
-    item.appendChild(img);
-
-    const span = document.createElement('span');
-    span.textContent = a.name + (already ? ' ✓' : '');
-    item.appendChild(span);
-
-    item.addEventListener('click', () => {
-      if (already) {
-        const idx = pickerTargetItems.findIndex((it) => it.type === 'app' && it.execPath === a.execPath);
-        if (idx !== -1) pickerTargetItems.splice(idx, 1);
-      } else {
-        if (pickerTargetItems.length >= MAX_ITEMS) {
-          document.getElementById('picker-note').textContent =
-            `Este nivel ya tiene el máximo de ${MAX_ITEMS} elementos.`;
-          return;
-        }
-        pickerTargetItems.push({
-          id: newId(),
-          type: 'app',
-          name: a.name,
-          execPath: a.execPath,
-          icon: a.icon,
-          args: a.args || '',
-          toggleClose: true,
-        });
-      }
-      renderPickerList(document.getElementById('picker-search').value);
-      renderAll();
-    });
-
-    listEl.appendChild(item);
-  });
-}
-
-document.getElementById('picker-scan').addEventListener('click', runScan);
-
 document.getElementById('picker-browse').addEventListener('click', async () => {
-  const result = await window.nimbo.pickAppFile();
-  if (addResolvedApp(pickerTargetItems, result)) {
-    document.getElementById('picker-overlay').hidden = true;
-  }
+  if (addResolvedApp(pickerTargetItems, await window.nimbo.pickAppFile())) closePicker();
 });
 
-document.getElementById('picker-paste').addEventListener('click', async () => {
-  const raw = await showPrompt('Pega la ruta del programa (.exe o .lnk):');
+// Pegar y pulsar Intro, o escribir la ruta y pulsar Anadir. appFromPath ya
+// quita las comillas con las que el explorador copia las rutas.
+async function addFromPathInput() {
+  const input = document.getElementById('picker-path');
+  const raw = input.value.trim();
   if (!raw) return;
-  const result = await window.nimbo.appFromPath(raw);
-  if (addResolvedApp(pickerTargetItems, result)) {
-    document.getElementById('picker-overlay').hidden = true;
-  }
+  if (addResolvedApp(pickerTargetItems, await window.nimbo.appFromPath(raw))) closePicker();
+  else input.select(); // se queda para corregirla, no para borrarla y repetirla
+}
+document.getElementById('picker-add').addEventListener('click', addFromPathInput);
+document.getElementById('picker-path').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') addFromPathInput();
+  else if (e.key === 'Escape') closePicker();
 });
 
-document.getElementById('picker-search').addEventListener('input', (e) => renderPickerList(e.target.value));
-document.getElementById('picker-close').addEventListener('click', () => {
-  document.getElementById('picker-overlay').hidden = true;
-});
+document.getElementById('picker-close').addEventListener('click', closePicker);
 document.getElementById('picker-overlay').addEventListener('click', (e) => {
-  if (e.target.id === 'picker-overlay') document.getElementById('picker-overlay').hidden = true;
+  if (e.target.id === 'picker-overlay') closePicker();
 });
 
 // --- Añadir rueda / Guardar ---

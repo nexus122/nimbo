@@ -3,7 +3,7 @@ const path = require('path');
 const crypto = require('crypto');
 const fs = require('fs');
 const { execFileSync, spawn } = require('child_process');
-const { scanApps, appFromPath } = require('./appScanner');
+const { appFromPath } = require('./appScanner');
 const { findRunningProcesses, closeProcesses, parseWindowsArgs } = require('./processUtils');
 const configFile = require('./config');
 const { fetchIconAsDataUrl } = require('./iconFetch');
@@ -449,7 +449,6 @@ ipcMain.handle('check-shortcut', (_evt, accelerator) => {
   return free;
 });
 
-ipcMain.handle('scan-apps', () => scanApps());
 
 // Las tres formas de anadir un programa sin escanear nada: elegirlo en el
 // dialogo de archivos, soltarlo sobre la ventana, o pegar su ruta. Las tres

@@ -95,16 +95,6 @@
       .small-btn:disabled:hover {
         background: var(--fill-1);
       }
-      #picker-actions {
-        display: flex;
-        gap: 8px;
-        padding: 10px;
-        border-bottom: 1px solid var(--line);
-      }
-      #picker-actions .small-btn {
-        flex: 1;
-        text-align: center;
-      }
       #picker-empty {
         padding: 22px 16px;
         text-align: center;
@@ -806,8 +796,9 @@
         padding: 10px;
         border-bottom: 1px solid var(--line);
       }
-      #picker-search {
+      #picker-path {
         flex: 1;
+        min-width: 0;
         padding: 7px 10px;
         font-size: 13px;
         background: var(--fill-1);
@@ -815,42 +806,9 @@
         border-radius: 6px;
         color: var(--text);
       }
-      #picker-search:focus {
+      #picker-path:focus {
         outline: none;
         border-color: var(--accent);
-      }
-      #picker-list {
-        overflow-y: auto;
-        padding: 8px;
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-        gap: 8px;
-      }
-      .picker-item {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        padding: 8px;
-        border-radius: 8px;
-        cursor: pointer;
-        border: 1px solid transparent;
-        text-align: center;
-      }
-      .picker-item:hover {
-        background: var(--fill-1);
-      }
-      .picker-item.added {
-        background: var(--accent-soft);
-        border-color: var(--accent-line);
-      }
-      .picker-item img {
-        width: 30px;
-        height: 30px;
-        margin-bottom: 5px;
-      }
-      .picker-item span {
-        font-size: 10.5px;
-        word-break: break-word;
       }
     </style>
   </head>
@@ -893,20 +851,15 @@
     <div id="picker-overlay" hidden>
       <div id="picker">
         <div id="picker-header">
-          <input id="picker-search" placeholder="Buscar entre los instalados..." disabled />
+          <input id="picker-path" placeholder="Pega una ruta y pulsa Intro" title="La ruta de un .exe o de un acceso directo (.lnk)" spellcheck="false" autocomplete="off" />
+          <button id="picker-add" class="small-btn" title="Añadir la ruta escrita">Añadir</button>
+          <button id="picker-browse" class="small-btn">🗂 Examinar...</button>
           <button id="picker-close" class="small-btn">Cerrar</button>
         </div>
-        <div id="picker-actions">
-          <button id="picker-browse" class="small-btn">🗂 Examinar...</button>
-          <button id="picker-paste" class="small-btn">📋 Pegar ruta...</button>
-          <button id="picker-scan" class="small-btn">🔍 Buscar instalados</button>
-        </div>
         <div id="picker-empty">
-          Arrastra aquí un programa o un acceso directo.<br />
-          O usa <b>Examinar</b>, pega su ruta, o busca entre los instalados
-          (tarda unos segundos: los escanea todos).
+          Arrastra aquí un programa (<b>.exe</b>) o un acceso directo (<b>.lnk</b>),<br />
+          pega su ruta arriba, o pulsa <b>Examinar</b>.
         </div>
-        <div id="picker-list"></div>
         <div id="picker-note"></div>
       </div>
     </div>

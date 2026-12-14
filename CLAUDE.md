@@ -20,7 +20,7 @@ Electron sin ventana principal: vive en la bandeja y abre dos ventanas bajo dema
 
 - **`main.js`** — unico punto con estado global (`radialWindow`, `settingsWindow`, `activeWheelId`). Registra los atajos globales, construye la bandeja y expone **todos** los handlers IPC. Los renderers no tocan nada del sistema: cualquier capacidad nueva pasa por un `ipcMain.handle` aqui + una linea en `preload.js`.
 - **`preload.js`** — el unico puente (`window.nimbo`, `contextIsolation: true`). Es la superficie completa de la API para los dos renderers.
-- **`config.js`, `appScanner.js`, `processUtils.js`** — logica pura/de sistema, fuera del proceso principal. `config.js` recibe la ruta como parametro (no importa `electron`) precisamente para poder probarlo con `node` a secas; `appScanner.js` si importa `electron` (usa `app.getFileIcon`) y por eso su test solo cubre la parte que no lo necesita.
+- **`config.js`, `appScanner.js`, `processUtils.js`** — logica pura/de sistema, fuera del proceso principal. `config.js` recibe la ruta como parametro (no importa `electron`) precisamente para poder probarlo con `node` a secas; `appScanner.js` si importa `electron` (usa `app.getFileIcon`; ya no escanea el menu Inicio, solo da de alta rutas sueltas) y por eso su test solo cubre la parte que no lo necesita.
 - **`renderer/radial.js`** — la rueda. Exporta las funciones puras (`nextIndex`, `shortestAngle`, `sectorStart`) cuando se carga desde node y arranca contra el DOM cuando no; asi `test_radial.js` prueba la navegacion sin navegador.
 - **`renderer/settings.js`** — la ventana de configuracion, el fichero mas grande. Manda un arbol completo de `wheels` por IPC al guardar.
 
