@@ -53,6 +53,13 @@ function duplicateItem(items, index, max, newId) {
   const reId = (it) => ({ ...it, id: newId(), ...(Array.isArray(it.items) ? { items: it.items.map(reId) } : {}) });
   const copy = reId(JSON.parse(JSON.stringify(items[index])));
   copy.name = `${items[index].name} (copia)`;
+  // Un atajo solo puede tener un dueno: la copia nace sin el (y lo que lleve
+  // dentro, si es una carpeta), en vez de chocar con el original al guardar.
+  const stripShortcut = (it) => {
+    delete it.shortcut;
+    if (Array.isArray(it.items)) it.items.forEach(stripShortcut);
+  };
+  stripShortcut(copy);
   items.splice(index + 1, 0, copy);
   return null;
 }

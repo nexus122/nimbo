@@ -103,6 +103,14 @@ assert.ok(t[2].items.every((c, i) => c.id !== t[1].items[i].id), 'ids de dentro 
 assert.notStrictEqual(t[2].items, t[1].items);
 t[2].items.pop();
 assert.strictEqual(t[1].items.length, 2, 'cambiar la copia no toca el original');
+// la copia no hereda el atajo (ni la carpeta copiada, el de lo que lleva dentro)
+t = [{ id: '1', type: 'app', name: 'a', shortcut: 'Control+Alt+A' }, { id: '2', type: 'folder', name: 'F', items: [{ id: '3', type: 'app', name: 'x', shortcut: 'Control+Alt+X' }] }];
+assert.strictEqual(duplicateItem(t, 0, MAX, newId), null);
+assert.strictEqual(t[1].shortcut, undefined);
+assert.strictEqual(t[0].shortcut, 'Control+Alt+A', 'el original conserva el suyo');
+assert.strictEqual(duplicateItem(t, 2, MAX, newId), null);
+assert.strictEqual(t[3].items[0].shortcut, undefined);
+assert.strictEqual(t[2].items[0].shortcut, 'Control+Alt+X');
 // nivel lleno: no copia
 t = tree();
 assert.match(duplicateItem(t, 0, 3, newId), /máximo/);

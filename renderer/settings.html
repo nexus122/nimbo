@@ -62,6 +62,32 @@
         text-overflow: ellipsis;
         white-space: nowrap;
       }
+      /* Atajo directo de un elemento: sin asignar es un teclado discreto; con
+         atajo, la propia combinacion como una pastilla. Clic para cambiarlo. */
+      .tree-key {
+        font-size: 10.5px;
+        line-height: 1;
+        padding: 3px 7px;
+        cursor: pointer;
+        color: var(--text-dim);
+        background: var(--fill-1);
+        border: 1px solid var(--line-hi);
+        border-radius: 6px;
+        white-space: nowrap;
+      }
+      .tree-key.empty {
+        opacity: 0.55;
+        border-style: dashed;
+      }
+      .tree-key:hover {
+        opacity: 1;
+        background: var(--fill-2);
+      }
+      .tree-key.capturing {
+        opacity: 1;
+        color: var(--accent);
+        border-color: var(--accent);
+      }
       .small-btn:disabled {
         opacity: 0.4;
         cursor: not-allowed;
@@ -916,6 +942,7 @@
       </div>
     </div>
 
+    <script src="shortcuts.js"></script>
     <script src="iconView.js"></script>
     <script src="emojiData.js"></script>
     <script src="scriptHelp.js"></script>

@@ -18,6 +18,9 @@ fs.writeFileSync(configPath, JSON.stringify({ wheels: [{ id: 'w', name: 'R', sho
 
 const opened = [];
 const channels = new Set();
+const handlers = {};
+const registered = new Map(); // atajo -> funcion que lo atiende
+const TAKEN = 'Control+Alt+X'; // un atajo que 'otra aplicacion' ya tiene cogido
 let tray;
 
 class FakeTray {
@@ -49,10 +52,14 @@ const fakeElectron = {
     whenReady: () => Promise.resolve(),
   },
   BrowserWindow: class { static fromWebContents() { return null; } },
-  globalShortcut: { unregisterAll() {}, register: () => true, unregister() {} },
+  globalShortcut: {
+    unregisterAll() { registered.clear(); },
+    register: (acc, fn) => (acc === TAKEN ? false : (registered.set(acc, fn), true)),
+    unregister(acc) { registered.delete(acc); },
+  },
   screen: {},
-  ipcMain: { handle: (c) => channels.add(c), on: (c) => channels.add(c) },
-  shell: { openExternal: (u) => opened.push(u) },
+  ipcMain: { handle: (c, f) => (channels.add(c), (handlers[c] = f)), on: (c) => channels.add(c) },
+  shell: { openExternal: (u) => opened.push(u), openPath: async (p) => (opened.push(`path:${p}`), '') },
   Tray: FakeTray,
   Menu: { buildFromTemplate: (t) => t },
   nativeImage: { createFromPath: () => ({ resize: () => ({}) }) },
@@ -122,6 +129,32 @@ async function until(cond, what) {
   item('Avisar de versiones nuevas').click({ checked: true });
   await until(() => tray.balloons.length === 2, 'el globo de la 0.6.0');
   assert.match(tray.balloons[1].title, /0\.6\.0/);
+
+  // --- atajos por elemento: se registran junto a los de rueda, y lanzan ---
+  const wheelsConAtajos = [
+    {
+      id: 'w1',
+      name: 'Trabajo',
+      shortcut: 'Control+Shift+Space',
+      items: [
+        { id: 'l', type: 'link', name: 'Jira', url: 'https://jira.example.com', shortcut: 'Control+Alt+J' },
+        { id: 'a', type: 'app', name: 'Bloc', execPath: 'C:\\bloc.exe', shortcut: 'Control+Alt+B' },
+        { id: 'f', type: 'folder', name: 'Carpeta', items: [{ id: 'l2', type: 'link', name: 'Dentro', url: 'https://dentro.example.com', shortcut: 'Control+Alt+D' }] },
+        { id: 'x', type: 'link', name: 'Ocupado', url: 'https://x.example.com', shortcut: TAKEN },
+        { id: 'n', type: 'link', name: 'Sin atajo', url: 'https://n.example.com' },
+      ],
+    },
+  ];
+  const saved = await handlers['save-wheels-config']({}, wheelsConAtajos);
+  assert.deepStrictEqual([...registered.keys()].sort(), ['Control+Alt+B', 'Control+Alt+D', 'Control+Alt+J', 'Control+Shift+Space']);
+  assert.deepStrictEqual(saved.failed, [{ what: '"Ocupado" (rueda "Trabajo")', shortcut: TAKEN }], 'avisa de los que no se pudieron registrar, con el nombre del elemento');
+  assert.strictEqual(readConfig().wheels[0].items[0].shortcut, 'Control+Alt+J', 'el atajo del elemento se guarda');
+
+  opened.length = 0;
+  registered.get('Control+Alt+J')(); // enlace
+  registered.get('Control+Alt+D')(); // enlace dentro de una carpeta
+  assert.deepStrictEqual(opened, ['https://jira.example.com', 'https://dentro.example.com']);
+  await until(() => true, 'nada');
 
   // los canales IPC que el preload pide existen (test_preload cruza los nombres;
   // aqui se comprueba que main.js llego a registrarlos al cargar con el mock)
