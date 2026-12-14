@@ -691,7 +691,7 @@ En la rueda no hara nada.`;
     delBtn.textContent = '🗑️';
     delBtn.title = 'Quitar';
     delBtn.addEventListener('click', () => {
-      if (isContainer && item.items && item.items.length > 0) {
+      if (isFolder && item.items && item.items.length > 0) {
         if (!confirm(`"${item.name}" tiene ${item.items.length} elemento(s) dentro. ¿Eliminar de todos modos?`)) return;
       }
       items.splice(idx, 1);
