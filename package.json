@@ -1,7 +1,7 @@
 {
   "name": "nimbo",
   "productName": "Nimbo",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Menu radial para Windows: un atajo, una rueda, tus programas.",
   "author": "Juan Romero",
   "private": true,
