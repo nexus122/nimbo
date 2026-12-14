@@ -679,6 +679,17 @@ En la rueda no hara nada.`;
     });
     row.appendChild(renameBtn);
 
+    // Atajo directo: lanza este elemento desde cualquier sitio, sin abrir la
+    // rueda. Una carpeta solo navega, asi que no lo ofrece.
+    if (LAUNCHABLE.has(item.type)) {
+      const keyBtn = document.createElement('button');
+      keyBtn.className = 'tree-key' + (item.shortcut ? '' : ' empty');
+      keyBtn.textContent = item.shortcut || '⌨';
+      keyBtn.title = item.shortcut ? `Atajo: ${item.shortcut}. Clic para cambiarlo` : 'Asignar un atajo para lanzarlo sin abrir la rueda';
+      keyBtn.addEventListener('click', () => startCapture(item, keyBtn, '⌨'));
+      row.appendChild(keyBtn);
+    }
+
     const dupBtn = document.createElement('button');
     dupBtn.className = 'tree-icon-btn';
     dupBtn.textContent = '📋';
@@ -924,19 +935,23 @@ function eventToAccelerator(e) {
 }
 
 // Un atajo puede estar mal de dos formas distintas y solo una la sabemos sin
-// preguntar a Windows: que lo use otra rueda nuestra. Para lo demas (que lo
+// preguntar a Windows: que lo use otra rueda o elemento nuestro. Para lo demas (que lo
 // tenga cogido otra aplicacion) no hay API de consulta, asi que el proceso
 // principal lo comprueba intentando registrarlo de verdad.
-async function shortcutProblem(wheel, accel) {
-  const clash = wheels.find((w) => w.id !== wheel.id && w.shortcut === accel);
-  if (clash) return `"${accel}" ya lo usa la rueda "${clash.name}".`;
+async function shortcutProblem(owner, accel) {
+  const clash = shortcutClash(wheels, accel, owner.id);
+  if (clash) return `"${accel}" ya lo usa ${clash}.`;
   const free = await window.nimbo.checkShortcut(accel);
   if (!free) return `"${accel}" está ocupado por otra aplicación (o Windows no lo permite).`;
   return null;
 }
 
-function startCapture(wheel, btn) {
-  btn.textContent = 'Pulsa una combinación... (Esc cancela)';
+// `owner` es una rueda o un elemento: los dos guardan su atajo en `.shortcut`.
+// `idleText` es lo que dice el boton cuando no se esta capturando y no hay
+// atajo; el de una rueda es un texto largo y el de un elemento un icono.
+function startCapture(owner, btn, idleText = '(sin asignar) — click para asignar') {
+  const idle = () => owner.shortcut || idleText;
+  btn.textContent = 'Pulsa una combinación... (Esc cancela, Supr quita)';
   btn.classList.add('capturing');
 
   const handler = async (e) => {
@@ -944,7 +959,16 @@ function startCapture(wheel, btn) {
     e.stopPropagation();
     if (e.key === 'Escape') {
       cleanup();
-      btn.textContent = wheel.shortcut || '(sin asignar) — click para asignar';
+      btn.textContent = idle();
+      return;
+    }
+    // Sin modificadores, Supr o Retroceso quitan el atajo (con modificador
+    // serian la combinacion Ctrl+Supr, que es otra cosa).
+    if ((e.key === 'Delete' || e.key === 'Backspace') && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) {
+      cleanup();
+      owner.shortcut = '';
+      setStatus('');
+      renderAll();
       return;
     }
     const accel = eventToAccelerator(e);
@@ -952,17 +976,16 @@ function startCapture(wheel, btn) {
     cleanup();
 
     btn.textContent = `Comprobando ${accel}...`;
-    const problem = accel === wheel.shortcut ? null : await shortcutProblem(wheel, accel);
+    const problem = accel === owner.shortcut ? null : await shortcutProblem(owner, accel);
     if (problem) {
-      btn.textContent = wheel.shortcut || '(sin asignar) — click para asignar';
+      btn.textContent = idle();
       setStatus(problem, true);
       return;
     }
 
-    wheel.shortcut = accel;
-    btn.textContent = accel;
+    owner.shortcut = accel;
     setStatus('');
-    renderSidebar();
+    renderAll();
   };
 
   function cleanup() {
@@ -1156,14 +1179,10 @@ document.getElementById('import-wheel').addEventListener('click', async () => {
 async function saveWheels() {
   // Los duplicados los sabemos sin salir de aqui, asi que ni guardamos: si lo
   // hicieramos, la segunda rueda con el atajo repetido se quedaria muda.
-  const used = new Map();
-  for (const w of wheels) {
-    if (!w.shortcut) continue;
-    if (used.has(w.shortcut)) {
-      setStatus(`No guardado: "${w.shortcut}" está repetido en "${used.get(w.shortcut)}" y "${w.name}".`, true);
-      return;
-    }
-    used.set(w.shortcut, w.name);
+  const dup = firstDuplicateShortcut(wheels);
+  if (dup) {
+    setStatus(`No guardado: "${dup.accelerator}" está repetido en ${dup.a} y ${dup.b}.`, true);
+    return;
   }
 
   const { failed, error } = await window.nimbo.saveWheelsConfig(wheels);
@@ -1176,7 +1195,7 @@ async function saveWheels() {
   savedSnapshot = JSON.stringify(wheels);
   syncDirty();
   if (failed.length > 0) {
-    const list = failed.map((f) => `"${f.shortcut}" (${f.wheel})`).join(', ');
+    const list = failed.map((f) => `"${f.shortcut}" (${f.what})`).join(', ');
     setStatus(`Guardado, pero estos atajos no se han podido registrar: ${list}`, true);
   } else {
     setStatus('Guardado ✓ (atajos actualizados)');

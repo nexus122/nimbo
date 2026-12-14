@@ -10,6 +10,7 @@ const { fetchIconAsDataUrl } = require('./iconFetch');
 const { fetchFavicon } = require('./faviconFetch');
 const { serializeWheel, parseWheelsFile, prepareImported } = require('./wheelsIO');
 const { checkForUpdate } = require('./updateCheck');
+const { collectShortcuts } = require('./renderer/shortcuts');
 const { powershellArgs, powershellArgsUtf8, looksDestructive, runPowerShell, POWERSHELL } = require('./scriptRunner');
 
 // Evita un crash nativo conocido de Electron en Windows 10/11: la feature
@@ -136,25 +137,36 @@ function toggleWheel(wheelId) {
   }
 }
 
-// Devuelve la lista de atajos que no se han podido registrar, para que la
+// Registra todos los atajos del config: el de cada rueda (abre la rueda) y el
+// de cada elemento que lo tenga (lo lanza directamente, sin abrir la rueda).
+// Devuelve la lista de los que no se han podido registrar, para que la
 // ventana de ajustes pueda avisar al usuario en vez de fallar en silencio.
+// `what` es como se nombra al dueno del atajo en el aviso.
 function registerShortcuts() {
   globalShortcut.unregisterAll();
   const failed = [];
-  loadConfig().wheels.forEach((wheel) => {
-    if (!wheel.shortcut) return;
+  collectShortcuts(loadConfig().wheels).forEach(({ accelerator, kind, label, target }) => {
+    const run = kind === 'wheel' ? () => toggleWheel(target.id) : () => launchItem(target);
     let ok = false;
     try {
-      ok = globalShortcut.register(wheel.shortcut, () => toggleWheel(wheel.id));
+      ok = globalShortcut.register(accelerator, run);
     } catch {
       ok = false; // acelerador con sintaxis que Electron no acepta
     }
     if (!ok) {
-      console.error(`[shortcuts] no se pudo registrar "${wheel.shortcut}" para la rueda "${wheel.name}"`);
-      failed.push({ wheel: wheel.name, shortcut: wheel.shortcut });
+      console.error(`[shortcuts] no se pudo registrar "${accelerator}" para ${label}`);
+      failed.push({ what: label, shortcut: accelerator });
     }
   });
   return failed;
+}
+
+// Lo que hace un elemento al activarlo con su atajo: lo mismo que al elegirlo
+// en la rueda, que es de donde salen estas tres funciones.
+function launchItem(item) {
+  if (item.type === 'script') return runScript(item.command);
+  if (item.type === 'link') return openLink(item.url);
+  return launchApp(item.execPath, item.toggleClose !== false, item.args);
 }
 
 // Lo que el renderer nos ha dicho la ultima vez sobre si el arbol tiene
@@ -343,7 +355,7 @@ app.whenReady().then(() => {
   if (failed.length > 0) {
     notify(
       'Nimbo: atajo no disponible',
-      failed.map((f) => `${f.shortcut} — rueda "${f.wheel}"`).join('\n') +
+      failed.map((f) => `${f.shortcut} — ${f.what}`).join('\n') +
         '\nLo tiene cogido otro programa. Cambia el atajo en Configurar...'
     );
   }
@@ -540,7 +552,9 @@ ipcMain.handle('import-wheels', async (evt, existingNames) => {
   return { wheels, skipped: parsed.skipped };
 });
 
-ipcMain.handle('launch-app', async (_evt, execPath, toggleClose = true, args = '') => {
+ipcMain.handle('launch-app', (_evt, execPath, toggleClose, args) => launchApp(execPath, toggleClose, args));
+
+async function launchApp(execPath, toggleClose = true, args = '') {
   hideRadial();
 
   const { running, mismatched } = toggleClose
@@ -602,7 +616,7 @@ ipcMain.handle('launch-app', async (_evt, execPath, toggleClose = true, args = '
 
   const result = await shell.openPath(execPath);
   if (result) notify('Nimbo: no se pudo abrir', `${execPath}\n${result}`);
-});
+}
 
 // El item 'script': el usuario escribe el comando el mismo. Se lanza como
 // PowerShell porque ya es lo unico asumido en este proyecto (ver appScanner,
@@ -614,7 +628,9 @@ ipcMain.handle('launch-app', async (_evt, execPath, toggleClose = true, args = '
 // detached funciona. Coste: el script muere si Nimbo se cierra mientras
 // corre (launch-app no tiene este problema). Si algun dia hace falta que
 // sobreviva, investigar por que detached rompe esta combinacion en concreto.
-ipcMain.handle('run-script', async (_evt, command) => {
+ipcMain.handle('run-script', (_evt, command) => runScript(command));
+
+async function runScript(command) {
   hideRadial();
   try {
     const child = spawn(POWERSHELL, powershellArgs(command), {
@@ -631,7 +647,7 @@ ipcMain.handle('run-script', async (_evt, command) => {
   } catch (err) {
     notify('Nimbo: no se pudo ejecutar el script', err.message);
   }
-});
+}
 
 // "Probar" desde el editor de scripts: a diferencia de run-script espera a que
 // acabe y devuelve la salida. Si el script parece apagar, reiniciar, bloquear o
@@ -657,7 +673,9 @@ ipcMain.handle('test-script', async (evt, command) => {
 
 ipcMain.handle('close-radial', hideRadial);
 
-ipcMain.handle('open-link', async (_evt, url) => {
+ipcMain.handle('open-link', (_evt, url) => openLink(url));
+
+async function openLink(url) {
   hideRadial();
   // Lo que no trae esquema (http://, mailto:...) es una ruta local: una
   // carpeta o un fichero, y eso lo abre el explorador, no el navegador. El
@@ -668,7 +686,7 @@ ipcMain.handle('open-link', async (_evt, url) => {
     return;
   }
   await shell.openExternal(url);
-});
+}
 
 ipcMain.handle('open-settings', () => {
   if (radialWindow && !radialWindow.isDestroyed()) {

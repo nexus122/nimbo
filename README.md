@@ -31,6 +31,12 @@ llamas.
   el script parece apagar, reiniciar, bloquear o borrar, Probar te pregunta
   antes. Las **macros** de versiones anteriores se convierten solas en scripts
   al arrancar (con copia del config original en `config.antes-de-macros.json`).
+- **Atajo directo por elemento.** Un programa, enlace o script puede tener su
+  propia combinación de teclas (el botón ⌨ de su fila) y se lanza desde cualquier
+  sitio, sin abrir la rueda. Se comporta igual que al elegirlo en la rueda
+  (un programa con «Cerrar si abierto» se cierra si ya estaba abierto). Nimbo
+  avisa si la combinación ya la usa otra rueda u otro elemento, o si la tiene
+  cogida otra aplicación. Supr mientras capturas la quita.
 - **Icono de la web en los enlaces.** Al añadir un enlace, Nimbo busca solo el
   icono de esa web (lo lee de su propia página, sin servicios de terceros). Para
   uno que ya tenías: clic en su icono → «Usar el icono de la web».
@@ -269,6 +275,7 @@ renderer/
   treeMove.js           Mover items en el árbol de ajustes (puro, testeable)
   iconView.js           Qué icono se pinta y cómo se interpreta el campo del selector
   emojiData.js          La paleta de emojis (generada, no editar a mano)
+  shortcuts.js          Qué atajos hay en uso y de quién (ruedas y elementos; puro, testeable)
   scriptHelp.js         Plantillas de script y formato del resultado de Probar (puro, testeable)
 preview/themes.html   Las tres paletas lado a lado, sin arrancar la app
 preview/logo.html     La marca a sus tamanos reales, incluido el de 16 px
@@ -277,6 +284,7 @@ test_appscanner.js    Check del alta de programas
 test_treemove.js      Check de reordenar y meter/sacar de carpetas
 test_iconview.js      Check de qué icono se pinta y de lo que se escribe en el selector
 test_iconfetch.js     Check de la descarga de iconos por URL, contra un servidor local
+test_shortcuts.js     Check de los atajos en uso, choques y duplicados
 test_updatecheck.js   Check del aviso de versión nueva, contra un servidor local
 test_main.js          Humo de main.js con un electron de mentira: carga, bandeja y aviso de versión
 test_favicon.js       Check de la búsqueda de favicons, contra un servidor local
