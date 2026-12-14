@@ -54,8 +54,8 @@ llamas.
   ir directo a un elemento, `Enter` para abrir, `Esc` para salir o retroceder.
 - **Toggle:** si el programa ya está abierto, volver a pulsarlo lo cierra.
   Configurable por elemento.
-- **Cuatro formas de añadir un programa:** arrastrarlo a la ventana, elegirlo
-  con el explorador, pegar su ruta, o buscar entre los instalados.
+- **Tres formas de añadir un programa:** arrastrarlo a la ventana, elegirlo
+  con el explorador, o pegar su ruta.
 - **Temas:** Grafito, Papel, Malva, o el que use Windows en cada momento.
 - **Cuatro tamaños de rueda**, de S a XL, para que no se quede pequeña en 4K.
 - **Reordenar y renombrar** cualquier elemento: la posición en el círculo es
@@ -202,15 +202,15 @@ Desde la bandeja → **Configurar...**, o pulsando el centro de la rueda.
 
 ### Añadir un programa
 
-Pulsando **+ Añadir programa** se abre un panel con cuatro caminos. Ninguno
-escanea nada salvo el último:
+Pulsando **+ Añadir programa** se abre un panel con tres caminos, y ninguno
+escanea nada (hubo un buscador entre los instalados, pero tardaba varios segundos
+con la ventana bloqueada y casi nunca hacía falta):
 
 | Cómo | Cuándo conviene |
 |---|---|
 | **Arrastrar y soltar** sobre la ventana | Lo más rápido: arrastra el `.exe` o su acceso directo desde el escritorio, el menú Inicio o el explorador. Admite varios a la vez. |
 | **🗂 Examinar...** | Cuando sabes dónde está pero no lo tienes a mano para arrastrar. |
-| **📋 Pegar ruta...** | Cuando ya tienes la ruta copiada. Acepta comillas alrededor, que es como la copia el explorador. |
-| **🔍 Buscar instalados** | El escaneo completo del menú Inicio. Tarda unos segundos, así que ya no se lanza solo: sólo si lo pides. |
+| **Pegar la ruta** en el campo del panel y pulsar Intro | Cuando ya tienes la ruta copiada. Acepta comillas alrededor, que es como la copia el explorador. Si falla, el motivo sale en el propio panel y la ruta se queda para corregirla. |
 
 Se aceptan `.exe` y `.lnk`. De un acceso directo se resuelve el programa al que
 apunta, pero se conserva **el nombre del acceso directo** (arrastras "Google
@@ -265,7 +265,7 @@ sector de luz con las flechas.
 ```
 main.js            Proceso principal: ventanas, atajos globales, bandeja, IPC
 preload.js         Puente aislado renderer ↔ main (window.nimbo)
-appScanner.js      Escaneo del menú Inicio y alta de programas sueltos
+appScanner.js      Alta de programas sueltos: valida la ruta y resuelve accesos directos
 processUtils.js    Detectar y cerrar procesos ya en marcha
 updateCheck.js     Mirar si hay una release más nueva (solo avisa; testeable)
 faviconFetch.js    Buscar el icono de una web y devolverlo como data-URL (testeable)
@@ -363,7 +363,7 @@ conviene saberlas antes de "simplificarlas":
   segunda se cierra y la primera abre la configuración. En desarrollo esto
   significa que `npm start` se cierra solo si tienes la versión instalada
   abierta: comparten config y atajos, no pueden convivir.
-- Sólo Windows. El escaneo de programas, el autoarranque y el cierre de
+- Sólo Windows. Los accesos directos, el autoarranque y el cierre de
   procesos dependen del registro, `taskkill` y el menú Inicio.
 
 ## Licencia

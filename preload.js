@@ -8,7 +8,6 @@ contextBridge.exposeInMainWorld('nimbo', {
   setTheme: (theme) => ipcRenderer.invoke('set-theme', theme),
   getWheelSize: () => ipcRenderer.invoke('get-wheel-size'),
   setWheelSize: (size) => ipcRenderer.invoke('set-wheel-size', size),
-  scanApps: () => ipcRenderer.invoke('scan-apps'),
   pickAppFile: () => ipcRenderer.invoke('pick-app-file'),
   appFromPath: (filePath) => ipcRenderer.invoke('app-from-path', filePath),
   // Un File soltado en la ventana ya no lleva .path (Electron lo quito): la
