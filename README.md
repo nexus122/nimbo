@@ -44,6 +44,12 @@ llamas.
   **exportar / importar ruedas** a un archivo, para tener copia o pasárselas a
   alguien. Al importar, la rueda entra sin atajo y se aplica con Guardar todo; si
   trae scripts de PowerShell, Nimbo te avisa antes: se ejecutan en tu equipo.
+- **Buscar escribiendo.** Con la rueda abierta, escribe una letra y aparece un
+  buscador que mira en *toda* la rueda, carpetas incluidas, no solo en el nivel
+  que ves: «vsc» encuentra Visual Studio Code, «juegos» lista lo que hay en esa
+  carpeta. Flechas o Tab para moverte, Enter para abrir, Esc para volver al
+  anillo. Los números siguen abriendo el elemento de esa posición (dentro de la
+  búsqueda se escriben, para buscar «7zip»).
 - **Se maneja con teclado.** Flechas para moverte por el anillo, `1`-`9` para
   ir directo a un elemento, `Enter` para abrir, `Esc` para salir o retroceder.
 - **Toggle:** si el programa ya está abierto, volver a pulsarlo lo cierra.
@@ -275,6 +281,7 @@ renderer/
   treeMove.js           Mover items en el árbol de ajustes (puro, testeable)
   iconView.js           Qué icono se pinta y cómo se interpreta el campo del selector
   emojiData.js          La paleta de emojis (generada, no editar a mano)
+  search.js             Búsqueda dentro de la rueda: puntuar y ordenar resultados (puro, testeable)
   shortcuts.js          Qué atajos hay en uso y de quién (ruedas y elementos; puro, testeable)
   scriptHelp.js         Plantillas de script y formato del resultado de Probar (puro, testeable)
 preview/themes.html   Las tres paletas lado a lado, sin arrancar la app
@@ -284,6 +291,7 @@ test_appscanner.js    Check del alta de programas
 test_treemove.js      Check de reordenar y meter/sacar de carpetas
 test_iconview.js      Check de qué icono se pinta y de lo que se escribe en el selector
 test_iconfetch.js     Check de la descarga de iconos por URL, contra un servidor local
+test_search.js        Check de la búsqueda: puntuación, carpetas, varias palabras, pila de niveles
 test_shortcuts.js     Check de los atajos en uso, choques y duplicados
 test_updatecheck.js   Check del aviso de versión nueva, contra un servidor local
 test_main.js          Humo de main.js con un electron de mentira: carga, bandeja y aviso de versión
