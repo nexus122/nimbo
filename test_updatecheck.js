@@ -51,12 +51,42 @@ server.listen(0, '127.0.0.1', async () => {
     r = await check('/igual');
     assert.deepStrictEqual(r, { ok: true, available: false, version: '0.4.0', url: `https://github.com/${REPO}/releases/tag/v0.4.0` });
 
-    for (const ruta of ['/prerelease', '/borrador', '/rara', '/no-json', '/limite', '/no-existe']) {
-      assert.deepStrictEqual(await check(ruta), { ok: false }, ruta);
-    }
-    // sin red / sin servidor / timeout: sin excepcion
-    assert.deepStrictEqual(await checkForUpdate('0.4.0', { url: 'http://127.0.0.1:1/' }), { ok: false });
-    assert.deepStrictEqual(await checkForUpdate('0.4.0', { fetchImpl: () => Promise.reject(new Error('sin red')) }), { ok: false });
+    // cada fallo es { ok: false } con un motivo que se puede ensenar tal cual
+    const falla = async (ruta, esperado) => {
+      const r = await check(ruta);
+      assert.strictEqual(r.ok, false, ruta);
+      assert.match(r.reason, esperado, `${ruta}: ${r.reason}`);
+    };
+    await falla('/prerelease', /número de versión/);
+    await falla('/borrador', /número de versión/);
+    await falla('/rara', /número de versión/);
+    await falla('/limite', /limitado.*403/);
+    await falla('/no-existe', /respondió 404/);
+    // un cuerpo que no es JSON no debe salir como una excepcion cruda
+    const noJson = await check('/no-json');
+    assert.strictEqual(noJson.ok, false);
+    assert.ok(noJson.reason);
+
+    // sin red / sin servidor / timeout: sin excepcion, y con el codigo del error
+    // un puerto cerrado de verdad (el 1 y otros "peligrosos" los bloquea fetch por su cuenta)
+    const cerrado = http.createServer();
+    await new Promise((ok) => cerrado.listen(0, '127.0.0.1', ok));
+    const puertoCerrado = cerrado.address().port;
+    await new Promise((ok) => cerrado.close(ok));
+    r = await checkForUpdate('0.4.0', { url: `http://127.0.0.1:${puertoCerrado}/` });
+    assert.strictEqual(r.ok, false);
+    assert.match(r.reason, /No se pudo conectar con GitHub \(ECONNREFUSED\)/, r.reason);
+    // la causa sin codigo (p. ej. "bad port") tambien llega, no solo "fetch failed"
+    r = await checkForUpdate('0.4.0', { fetchImpl: () => Promise.reject(Object.assign(new TypeError('fetch failed'), { cause: new Error('bad port') })) });
+    assert.match(r.reason, /bad port/);
+    // el codigo que importa para un antivirus/proxy que intercepta HTTPS viene en `cause`
+    const conCausa = Object.assign(new TypeError('fetch failed'), { cause: { code: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' } });
+    r = await checkForUpdate('0.4.0', { fetchImpl: () => Promise.reject(conCausa) });
+    assert.match(r.reason, /UNABLE_TO_VERIFY_LEAF_SIGNATURE/);
+    r = await checkForUpdate('0.4.0', { fetchImpl: () => Promise.reject(Object.assign(new Error('t'), { name: 'TimeoutError' })) });
+    assert.match(r.reason, /tarda demasiado/);
+    r = await checkForUpdate('0.4.0', { fetchImpl: () => Promise.reject(new Error('sin red')) });
+    assert.match(r.reason, /sin red/);
 
     console.log('test_updatecheck: ok');
   } catch (e) {

@@ -33,8 +33,24 @@ function isNewer(current, latest) {
   return false;
 }
 
-// Devuelve { ok: true, available, version, url } o { ok: false }. Nunca lanza:
-// sin red, GitHub caido o con limite de peticiones, lo normal es no enterarse.
+// Por que falla una peticion, en una frase que se pueda ensenar. El codigo del
+// error de red (ENOTFOUND, ECONNRESET, UNABLE_TO_VERIFY_LEAF_SIGNATURE...) va
+// entre parentesis porque es lo que permite distinguir un proxy o un antivirus
+// que intercepta HTTPS de una red caida.
+function describeFetchError(err) {
+  if (err && (err.name === 'TimeoutError' || err.name === 'AbortError')) return 'GitHub tarda demasiado en responder.';
+  // undici esconde la causa real en `cause`: el mensaje de fuera es siempre un
+  // "fetch failed" que no dice nada. Si la causa no trae codigo, su mensaje
+  // (p. ej. "bad port") es lo unico util que hay.
+  const cause = err && err.cause;
+  const code = (cause && (cause.code || cause.message)) || (err && (err.code || err.message)) || 'desconocido';
+  return `No se pudo conectar con GitHub (${code}).`;
+}
+
+// Devuelve { ok: true, available, version, url } o { ok: false, reason }.
+// Nunca lanza. La comprobacion automatica no ensena el motivo (sin red es lo
+// normal y no hay que molestar); el boton manual si, que es lo que permite
+// saber por que un aviso no llega.
 async function checkForUpdate(currentVersion, { fetchImpl = fetch, url = LATEST_URL } = {}) {
   try {
     const res = await fetchImpl(url, {
@@ -42,15 +58,19 @@ async function checkForUpdate(currentVersion, { fetchImpl = fetch, url = LATEST_
       // La API de GitHub rechaza las peticiones sin User-Agent.
       headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Nimbo-update-check' },
     });
-    if (!res.ok) return { ok: false };
+    if (!res.ok) {
+      return { ok: false, reason: res.status === 403 ? 'GitHub ha limitado las consultas desde esta red (403). Prueba más tarde.' : `GitHub respondió ${res.status}.` };
+    }
     const data = await res.json();
-    if (!data || data.draft || data.prerelease || !parseVersion(data.tag_name)) return { ok: false };
+    if (!data || data.draft || data.prerelease || !parseVersion(data.tag_name)) {
+      return { ok: false, reason: 'La última release de GitHub no tiene un número de versión que Nimbo entienda.' };
+    }
     const version = data.tag_name.replace(/^v/, '');
     // La URL se fija a la de releases del repo en vez de fiarse de la que
     // venga en la respuesta: es lo que luego se abre en el navegador.
     return { ok: true, available: isNewer(currentVersion, version), version, url: `https://github.com/${REPO}/releases/tag/v${version}` };
-  } catch {
-    return { ok: false };
+  } catch (err) {
+    return { ok: false, reason: describeFetchError(err) };
   }
 }
 
