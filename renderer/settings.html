@@ -613,6 +613,23 @@
       #script-templates {
         padding: 6px 8px;
       }
+      /* El desplegable de un <select> lo dibuja el sistema, y sin colores
+         propios hereda el texto claro del tema sobre el fondo blanco del popup:
+         ilegible. Se pintan las opciones con las mismas variables que el resto,
+         ademas del color-scheme del tema (theme.css), por si el sistema ignora
+         uno de los dos. */
+      #script-templates option,
+      #script-templates optgroup {
+        background: var(--surface);
+        color: var(--text);
+      }
+      #script-templates optgroup {
+        color: var(--text-dim);
+        font-style: normal;
+      }
+      #script-templates option {
+        padding: 4px 8px;
+      }
       #script-code {
         flex: none;
         min-height: 190px;

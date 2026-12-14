@@ -12,6 +12,11 @@
 /* --- Grafito: pizarra fria, acento laton. Por defecto. --- */
 :root,
 [data-theme='grafito'] {
+  /* color-scheme le dice a Chromium como pintar lo que dibuja el sistema y no
+     el CSS: el desplegable de un <select>, las barras de desplazamiento, los
+     controles de formulario. Sin esto salen con la paleta clara de Windows
+     aunque el tema sea oscuro. Cada tema declara la suya. */
+  color-scheme: dark;
   --bg: #16181d;
   --surface: #1f232b;
   --surface-hi: #272c36;
@@ -52,6 +57,7 @@
 
 /* --- Papel: blanco frio, tinta teal. --- */
 [data-theme='papel'] {
+  color-scheme: light;
   --bg: #eef0f3;
   --surface: #ffffff;
   --surface-hi: #f4f6f8;
@@ -90,6 +96,7 @@
 
 /* --- Malva: berenjena, acento coral. --- */
 [data-theme='malva'] {
+  color-scheme: dark;
   --bg: #1c1524;
   --surface: #261c30;
   --surface-hi: #2f2339;
@@ -130,6 +137,7 @@
        sistema, asi que esto no necesita ni IPC ni reiniciar la app. --- */
 @media (prefers-color-scheme: light) {
   [data-theme='auto'] {
+    color-scheme: light;
     --bg: #eef0f3;
     --surface: #ffffff;
     --surface-hi: #f4f6f8;
