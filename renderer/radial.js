@@ -3,6 +3,9 @@ let stack = []; // pila de arrays de items: cada push() es entrar en una carpeta
 let slices = []; // los elementos DOM del nivel actual, en el mismo orden que los items
 let selected = -1; // indice seleccionado con el teclado; -1 = nada seleccionado
 let sweepEl = null; // el sector de luz que sigue a la seleccion
+let searching = false; // escribiendo una busqueda: el anillo se atenua y manda la lista de resultados
+let results = []; // resultados de la busqueda (ver search.js), mejor primero
+let resultSel = 0; // el resultado resaltado con el teclado
 // Angulo acumulado, no normalizado a 0-360: asi el sector siempre gira por el
 // camino corto. Con el angulo crudo, saltar del ultimo item al primero daria
 // una vuelta entera hacia atras.
@@ -102,6 +105,8 @@ function move(step) {
 function renderLevel() {
   const wheelEl = document.getElementById('wheel');
   wheelEl.innerHTML = '';
+  wheelEl.classList.remove('searching');
+  searching = false; // repintar el nivel tira el panel de busqueda
   slices = [];
   selected = -1;
 
@@ -197,7 +202,154 @@ function renderLevel() {
   }
 }
 
+// --- Busqueda ---
+// Escribir una letra con la rueda abierta busca en TODA la rueda, no solo en
+// el nivel visible (ver search.js). Los numeros siguen siendo atajos del anillo
+// y no abren la busqueda: dentro de ella si se escriben, porque "7zip" existe.
+
+// Teclas que arrancan la busqueda: un caracter imprimible que no sea atajo.
+// El espacio activa el elemento seleccionado y 1-9 los abren, asi que no.
+function isSearchKey(e) {
+  return e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey && e.key !== ' ' && !(e.key >= '1' && e.key <= '9');
+}
+
+function startSearch(firstChar) {
+  if (flattenItems(stack[0]).length === 0) return; // rueda vacia: nada que buscar
+  const wheelEl = document.getElementById('wheel');
+  wheelEl.classList.add('searching');
+  searching = true;
+
+  const panel = document.createElement('div');
+  panel.id = 'search';
+  const input = document.createElement('input');
+  input.id = 'search-input';
+  input.placeholder = 'Buscar…';
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  input.addEventListener('input', runSearch);
+  const list = document.createElement('div');
+  list.id = 'search-results';
+  panel.append(input, list);
+  wheelEl.appendChild(panel);
+
+  input.value = firstChar;
+  input.focus();
+  runSearch();
+}
+
+function exitSearch() {
+  const panel = document.getElementById('search');
+  if (panel) panel.remove();
+  document.getElementById('wheel').classList.remove('searching');
+  searching = false;
+  results = [];
+}
+
+function runSearch() {
+  results = searchItems(stack[0], document.getElementById('search-input').value);
+  resultSel = 0;
+  renderResults();
+}
+
+function renderResults() {
+  const list = document.getElementById('search-results');
+  list.innerHTML = '';
+  if (results.length === 0) {
+    const empty = document.createElement('div');
+    empty.id = 'search-empty';
+    empty.textContent = 'Nada coincide.';
+    list.appendChild(empty);
+    return;
+  }
+  results.forEach((r, i) => {
+    const row = document.createElement('div');
+    row.className = 'result' + (i === resultSel ? ' selected' : '');
+    const view = iconView(r.item);
+    const icon = document.createElement(view.kind === 'image' ? 'img' : 'span');
+    icon.className = 'result-icon';
+    if (view.kind === 'image') icon.src = view.value;
+    else icon.textContent = view.value;
+    const name = document.createElement('span');
+    name.className = 'result-name';
+    name.textContent = r.item.name;
+    // Donde esta: las carpetas por las que hay que pasar, o que es una carpeta.
+    const hint = document.createElement('span');
+    hint.className = 'result-hint';
+    hint.textContent = r.item.type === 'folder' ? 'carpeta' : r.parents.map((p) => p.name).join(' › ');
+    row.append(icon, name, hint);
+    row.addEventListener('mouseenter', () => {
+      resultSel = i;
+      list.querySelectorAll('.result').forEach((el, j) => el.classList.toggle('selected', j === i));
+    });
+    row.addEventListener('click', () => activateResult(i));
+    list.appendChild(row);
+  });
+}
+
+function moveResult(step) {
+  if (results.length === 0) return;
+  resultSel = (((resultSel + step) % results.length) + results.length) % results.length;
+  renderResults();
+}
+
+function activateResult(index) {
+  const r = results[index];
+  if (!r) return;
+  if (r.item.type === 'folder') {
+    // Abrir una carpeta desde un resultado: se reconstruye la pila entera, para
+    // que "atras" suba por las carpetas por las que se habria llegado a mano.
+    stack = stackFor(stack[0], r);
+    renderLevel();
+  } else {
+    activate(r.item);
+  }
+}
+
+function onSearchKeydown(e) {
+  const input = document.getElementById('search-input');
+  switch (e.key) {
+    case 'ArrowDown':
+      e.preventDefault();
+      moveResult(1);
+      break;
+    case 'ArrowUp':
+      e.preventDefault();
+      moveResult(-1);
+      break;
+    case 'Tab':
+      e.preventDefault();
+      moveResult(e.shiftKey ? -1 : 1);
+      break;
+    case 'Enter':
+      e.preventDefault();
+      activateResult(resultSel);
+      break;
+    case 'Escape':
+      // Primero se sale de la busqueda; otro Escape ya cierra la rueda.
+      e.preventDefault();
+      exitSearch();
+      break;
+    case 'Backspace':
+      if (input.value === '') {
+        e.preventDefault();
+        exitSearch();
+      }
+      break;
+  }
+  // El resto de teclas escriben en el campo: no se tocan.
+}
+
 function onKeydown(e) {
+  if (searching) {
+    onSearchKeydown(e);
+    return;
+  }
+  if (isSearchKey(e)) {
+    e.preventDefault(); // el caracter ya lo pone startSearch en el campo, no dos veces
+    startSearch(e.key);
+    return;
+  }
+
   // Atajos numericos: 1-9 abren directamente ese item. Es la via mas rapida y
   // por eso el numero va escrito en la etiqueta.
   if (e.key >= '1' && e.key <= '9') {
