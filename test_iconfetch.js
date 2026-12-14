@@ -12,6 +12,9 @@ const server = http.createServer((req, res) => {
   if (req.url === '/html') return res.writeHead(200, { 'content-type': 'text/html' }).end('<p>hola</p>');
   if (req.url === '/grande') return res.writeHead(200, { 'content-type': 'image/png' }).end(Buffer.alloc(MAX_BYTES + 1));
   if (req.url === '/vacia') return res.writeHead(200, { 'content-type': 'image/png' }).end();
+  if (req.url === '/favicon.ico') return res.writeHead(200, { 'content-type': 'application/octet-stream' }).end(PNG);
+  if (req.url === '/sin-tipo.png') return res.writeHead(200).end(PNG);
+  if (req.url === '/binario') return res.writeHead(200, { 'content-type': 'application/octet-stream' }).end(PNG);
   if (req.url === '/lenta') return; // no responde nunca
   res.writeHead(404).end();
 });
@@ -28,6 +31,15 @@ server.listen(0, '127.0.0.1', async () => {
 
     r = await fetchIconAsDataUrl(`${base}/redirect`);
     assert.ok(r.ok, 'sigue redirecciones');
+
+    // octet-stream o sin tipo, pero con extension de imagen: vale por la extension
+    r = await fetchIconAsDataUrl(`${base}/favicon.ico`);
+    assert.ok(r.ok && r.dataUrl.startsWith('data:image/x-icon;base64,'), 'ico servido como octet-stream');
+    r = await fetchIconAsDataUrl(`${base}/sin-tipo.png`);
+    assert.ok(r.ok && r.dataUrl.startsWith('data:image/png;base64,'), 'sin content-type');
+    // ...y sin extension no se adivina nada
+    r = await fetchIconAsDataUrl(`${base}/binario`);
+    assert.deepStrictEqual(r, { ok: false, error: 'Esa URL no es una imagen.' });
 
     r = await fetchIconAsDataUrl(`${base}/html`);
     assert.deepStrictEqual(r, { ok: false, error: 'Esa URL no es una imagen.' });

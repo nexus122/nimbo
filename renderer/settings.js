@@ -204,7 +204,9 @@ function populateEmojiTabs() {
 // Resuelve a: un string (emoji elegido/escrito o data-URL de imagen elegida o
 // descargada), 'reset' (volver al icono por defecto del tipo), o null
 // (cancelado).
-function showIconPicker() {
+// `faviconUrl`: si el item es un enlace web, la URL de la que sacar el icono;
+// sin ella el boton de icono de la web no se ofrece.
+function showIconPicker({ faviconUrl = null } = {}) {
   populateEmojiTabs();
   renderEmojiGrid(0);
   return new Promise((resolve) => {
@@ -212,6 +214,8 @@ function showIconPicker() {
     const input = document.getElementById('iconpicker-input');
     const sendBtn = document.getElementById('iconpicker-send');
     const errorEl = document.getElementById('iconpicker-error');
+    const faviconBtn = document.getElementById('iconpicker-favicon-btn');
+    faviconBtn.hidden = !faviconUrl;
     input.value = '';
     errorEl.hidden = true;
     overlay.hidden = false;
@@ -255,6 +259,25 @@ function showIconPicker() {
         sendBtn.textContent = '➤';
       }
     };
+
+    // El icono de la propia web, leido de su pagina (ver faviconFetch.js).
+    // Comparte `busy` con el campo para que no se lancen dos busquedas a la vez.
+    on('iconpicker-favicon-btn', 'click', async () => {
+      if (busy) return;
+      errorEl.hidden = true;
+      busy = true;
+      faviconBtn.disabled = true;
+      faviconBtn.textContent = '⏳ Buscando…';
+      try {
+        const res = await window.nimbo.fetchFavicon(faviconUrl);
+        if (res.ok) done(res.dataUrl);
+        else showError(res.error);
+      } finally {
+        busy = false;
+        faviconBtn.disabled = false;
+        faviconBtn.textContent = '🌐 Usar el icono de la web';
+      }
+    });
 
     on('iconpicker-tabs', 'click', (e) => {
       const btn = e.target.closest('button[data-tab]');
@@ -482,6 +505,18 @@ function renderWheelEditor(wheel, main) {
     renderAll();
   });
   nameRow.appendChild(delWheelBtn);
+
+  const exportBtn = document.createElement('button');
+  exportBtn.className = 'small-btn';
+  exportBtn.textContent = '⬆ Exportar';
+  exportBtn.title = 'Guardar esta rueda en un archivo, para tenerla de copia o pasársela a alguien';
+  exportBtn.addEventListener('click', async () => {
+    const res = await window.nimbo.exportWheel(wheel);
+    if (!res || res.cancelled) return;
+    if (res.error) setStatus(res.error, true);
+    else setStatus('Rueda exportada ✓');
+  });
+  nameRow.appendChild(exportBtn);
   main.appendChild(nameRow);
 
   const shortcutRow = document.createElement('div');
@@ -587,7 +622,8 @@ function renderTree(items, container, depth) {
     iconEl.title = 'Cambiar icono';
     iconEl.addEventListener('click', async (e) => {
       e.stopPropagation();
-      const result = await showIconPicker();
+      const isWeb = item.type === 'link' && /^https?:\/\//i.test(item.url || '');
+      const result = await showIconPicker({ faviconUrl: isWeb ? item.url : null });
       if (!result) return;
       setItemIcon(item, result);
       renderAll();
@@ -642,6 +678,18 @@ En la rueda no hara nada.`;
       renderAll();
     });
     row.appendChild(renameBtn);
+
+    const dupBtn = document.createElement('button');
+    dupBtn.className = 'tree-icon-btn';
+    dupBtn.textContent = '📋';
+    dupBtn.title = items.length >= MAX_ITEMS ? `Máximo ${MAX_ITEMS} elementos por nivel` : 'Duplicar';
+    dupBtn.disabled = items.length >= MAX_ITEMS;
+    dupBtn.addEventListener('click', () => {
+      const error = duplicateItem(items, idx, MAX_ITEMS, newId);
+      if (error) setStatus(error, true);
+      else renderAll();
+    });
+    row.appendChild(dupBtn);
 
     // Editar el script: nombre y codigo juntos, con las plantillas a mano. Los
     // programas y enlaces no tienen nada que editar aqui.
@@ -786,8 +834,19 @@ function makeActionsRow(targetItems) {
       // guarda tal cual: la abre el explorador. Al resto se le pone https://.
       const isLocalPath = /^[a-z]:[\\/]|^\\\\/i.test(url);
       if (!isLocalPath && !/^https?:\/\//i.test(url)) url = 'https://' + url;
-      targetItems.push({ id: newId(), type: 'link', name, url });
+      const link = { id: newId(), type: 'link', name, url };
+      targetItems.push(link);
       renderAll();
+      // El icono de la web se busca en segundo plano: no se espera a el para
+      // mostrar el enlace, y si no aparece se queda el icono por defecto.
+      if (/^https?:\/\//i.test(url)) {
+        window.nimbo.fetchFavicon(url).then((res) => {
+          if (res.ok && !link.icon) {
+            link.icon = res.dataUrl;
+            renderAll();
+          }
+        });
+      }
     })
   );
 
@@ -1070,6 +1129,28 @@ document.getElementById('add-wheel').addEventListener('click', async () => {
   wheels.push(w);
   selectedWheelId = w.id;
   renderAll();
+});
+
+// Importar no guarda nada: la rueda entra como una mas, sin atajo, y se
+// aplica con Guardar todo como cualquier otro cambio. Asi se puede mirar
+// antes (y descartar cerrando sin guardar).
+document.getElementById('import-wheel').addEventListener('click', async () => {
+  const res = await window.nimbo.importWheels(wheels.map((w) => w.name));
+  if (!res || res.cancelled) return;
+  if (res.error) {
+    setStatus(res.error, true);
+    return;
+  }
+  wheels.push(...res.wheels);
+  selectedWheelId = res.wheels[0].id;
+  await refreshMissing();
+  renderAll();
+  const names = res.wheels.map((w) => `"${w.name}"`).join(', ');
+  if (res.skipped > 0) {
+    setStatus(`Importada ${names}, pero ${res.skipped} elemento(s) del archivo no eran válidos y se han saltado. Pulsa Guardar todo para aplicarla.`, true);
+  } else {
+    setStatus(`Importada ${names}. Asígnale un atajo y pulsa Guardar todo.`);
+  }
 });
 
 async function saveWheels() {

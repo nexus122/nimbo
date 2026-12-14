@@ -1,11 +1,14 @@
 const { app, BrowserWindow, globalShortcut, screen, ipcMain, shell, Tray, Menu, nativeImage, dialog } = require('electron');
 const path = require('path');
+const crypto = require('crypto');
 const fs = require('fs');
 const { execFileSync, spawn } = require('child_process');
 const { scanApps, appFromPath } = require('./appScanner');
 const { findRunningProcesses, closeProcesses, parseWindowsArgs } = require('./processUtils');
 const configFile = require('./config');
 const { fetchIconAsDataUrl } = require('./iconFetch');
+const { fetchFavicon } = require('./faviconFetch');
+const { serializeWheel, parseWheelsFile, prepareImported } = require('./wheelsIO');
 const { powershellArgs, powershellArgsUtf8, looksDestructive, runPowerShell, POWERSHELL } = require('./scriptRunner');
 
 // Evita un crash nativo conocido de Electron en Windows 10/11: la feature
@@ -407,6 +410,66 @@ ipcMain.handle('pick-icon-file', async () => {
 // restricciones de una pagina y el icono se guarda como data-URL, igual que
 // uno elegido desde disco (ver iconFetch.js).
 ipcMain.handle('fetch-icon-url', (_evt, url) => fetchIconAsDataUrl(String(url)));
+ipcMain.handle('fetch-favicon', (_evt, url) => fetchFavicon(String(url)));
+
+// Exportar e importar ruedas. El archivo lo elige/crea el usuario con el
+// dialogo del sistema; lo que entra se limpia y se vuelve a identificar en
+// wheelsIO.js antes de tocar nada, porque un archivo es entrada de fuera.
+ipcMain.handle('export-wheel', async (evt, wheel) => {
+  const win = BrowserWindow.fromWebContents(evt.sender);
+  // Un nombre de rueda puede llevar cualquier caracter, y Windows no admite
+  // algunos en un nombre de archivo.
+  const safe = String(wheel.name || 'rueda').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'rueda';
+  const result = await dialog.showSaveDialog(win, {
+    title: 'Exportar rueda',
+    defaultPath: `${safe}.nimbo.json`,
+    filters: [{ name: 'Rueda de Nimbo', extensions: ['json'] }],
+  });
+  if (result.canceled || !result.filePath) return { cancelled: true };
+  try {
+    fs.writeFileSync(result.filePath, serializeWheel(wheel));
+  } catch (err) {
+    return { error: `No se pudo guardar el archivo: ${err.message}` };
+  }
+  return { path: result.filePath };
+});
+
+ipcMain.handle('import-wheels', async (evt, existingNames) => {
+  const win = BrowserWindow.fromWebContents(evt.sender);
+  const result = await dialog.showOpenDialog(win, {
+    title: 'Importar rueda',
+    properties: ['openFile'],
+    filters: [{ name: 'Rueda de Nimbo', extensions: ['json'] }],
+  });
+  if (result.canceled || result.filePaths.length === 0) return { cancelled: true };
+
+  let text;
+  try {
+    text = fs.readFileSync(result.filePaths[0], 'utf-8');
+  } catch (err) {
+    return { error: `No se pudo leer el archivo: ${err.message}` };
+  }
+  const parsed = parseWheelsFile(text);
+  if (parsed.error) return { error: parsed.error };
+
+  const { wheels, scripts } = prepareImported(parsed.wheels, existingNames, () => crypto.randomUUID());
+  // Los scripts son lo unico de un archivo ajeno que ejecuta codigo en este
+  // equipo, con los permisos del usuario. Se pregunta antes de meterlos, no
+  // despues de que alguien los lance desde la rueda sin haberlos leido.
+  if (scripts > 0) {
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'warning',
+      buttons: ['Importar', 'Cancelar'],
+      defaultId: 1,
+      cancelId: 1,
+      title: 'Nimbo',
+      message: scripts === 1 ? 'Esta rueda trae 1 script de PowerShell.' : `Esta rueda trae ${scripts} scripts de PowerShell.`,
+      detail: 'Se ejecutan en tu equipo, con tus permisos, cuando los lances desde la rueda. Si no confías en quien te pasó el archivo, revísalos antes (botón 📝 de cada script).',
+    });
+    if (response === 1) return { cancelled: true };
+  }
+  return { wheels, skipped: parsed.skipped };
+});
 
 ipcMain.handle('launch-app', async (_evt, execPath, toggleClose = true, args = '') => {
   hideRadial();
