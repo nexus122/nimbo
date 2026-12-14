@@ -29,4 +29,21 @@ function setItemIcon(item, result) {
   item[field] = result === 'reset' ? null : result;
 }
 
-if (typeof module !== 'undefined') module.exports = { iconView, setItemIcon };
+// Lo que el usuario escribe en el campo del selector: una URL de imagen o un
+// emoji. Devuelve { kind: 'url' | 'emoji', value }, { kind: 'error', message }
+// o null si esta vacio. Solo clasifica: bajar la imagen es cosa del proceso
+// principal (iconFetch.js), que es quien tiene red sin restricciones de CSP.
+const MAX_EMOJI_LENGTH = 16; // un emoji con ZWJ (familia, bandera con tono) llega a 11 unidades
+
+function parseIconInput(text) {
+  const t = (text || '').trim();
+  if (!t) return null;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(t)) return { kind: 'url', value: t };
+  // Sin esquema pero con pinta de dominio (imgur.com/x.png): lo mas probable es
+  // un enlace pegado sin http://, no un emoji de 12 letras.
+  if (/^[\w-]+(\.[\w-]+)+\/\S*$/.test(t)) return { kind: 'url', value: 'https://' + t };
+  if (t.length > MAX_EMOJI_LENGTH) return { kind: 'error', message: 'Escribe un emoji o una URL que empiece por http:// o https://' };
+  return { kind: 'emoji', value: t };
+}
+
+if (typeof module !== 'undefined') module.exports = { iconView, setItemIcon, parseIconInput };

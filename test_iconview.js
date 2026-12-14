@@ -1,6 +1,6 @@
 // Check minimo de iconView/setItemIcon: `node test_iconview.js`
 const assert = require('assert');
-const { iconView, setItemIcon } = require('./renderer/iconView');
+const { iconView, setItemIcon, parseIconInput } = require('./renderer/iconView');
 
 const EXE = 'data:image/png;base64,EXE';
 const IMG = 'data:image/png;base64,PROPIA';
@@ -37,5 +37,18 @@ assert.strictEqual(folder.icon, IMG);
 assert.strictEqual(folder.customIcon, undefined);
 setItemIcon(folder, 'reset');
 assert.strictEqual(folder.icon, null);
+
+// parseIconInput: vacio, emoji, URL con y sin esquema, y basura larga
+assert.strictEqual(parseIconInput(''), null);
+assert.strictEqual(parseIconInput('   '), null);
+assert.strictEqual(parseIconInput(undefined), null);
+assert.deepStrictEqual(parseIconInput(' 🎮 '), { kind: 'emoji', value: '🎮' });
+assert.deepStrictEqual(parseIconInput('👨‍👩‍👧‍👦'), { kind: 'emoji', value: '👨‍👩‍👧‍👦' });
+assert.deepStrictEqual(parseIconInput('https://x.com/a.png'), { kind: 'url', value: 'https://x.com/a.png' });
+assert.deepStrictEqual(parseIconInput('HTTP://x.com/a.png'), { kind: 'url', value: 'HTTP://x.com/a.png' });
+assert.deepStrictEqual(parseIconInput('imgur.com/abc.png'), { kind: 'url', value: 'https://imgur.com/abc.png' });
+// un esquema raro llega como url: ya lo rechaza iconFetch con su mensaje
+assert.strictEqual(parseIconInput('file:///etc/passwd').kind, 'url');
+assert.strictEqual(parseIconInput('esto es demasiado largo para ser un emoji').kind, 'error');
 
 console.log('test_iconview: ok');
