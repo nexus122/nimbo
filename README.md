@@ -40,7 +40,8 @@ llamas.
   también la tecla 1-9 que lo abre, así que el orden importa.
 - **Respeta los argumentos** del acceso directo (un navegador con un perfil
   concreto, un juego con su launcher).
-- **Iconos personalizables** en carpetas y enlaces: emoji o imagen propia.
+- **Iconos personalizables** en cualquier elemento, programas incluidos: emoji o
+  imagen propia. En un programa, "Usar por defecto" recupera el icono de su `.exe`.
 - **Arranque con Windows** opcional, desde el menú de la bandeja.
 
 ## Instalación

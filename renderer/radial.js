@@ -175,26 +175,21 @@ function renderLevel() {
     const y = cy + radius * Math.sin(angle);
 
     const slice = document.createElement('div');
-    const hasEmojiIcon = item.type === 'folder' || item.type === 'link' || item.type === 'macro' || item.type === 'script';
-    slice.className = 'slice' + (hasEmojiIcon ? ' folder' : '');
+    const view = iconView(item);
+    // El hueco con emoji lleva la clase 'folder' (fondo y tamano propios), sea
+    // del tipo que sea: un programa con emoji propio se pinta igual que un enlace.
+    slice.className = 'slice' + (view.kind === 'emoji' ? ' folder' : '');
     slice.style.left = `${x}px`;
     slice.style.top = `${y}px`;
 
-    if (hasEmojiIcon) {
-      const defaultEmoji =
-        item.type === 'folder' ? '📁' : item.type === 'macro' ? '⚡' : item.type === 'script' ? '📜' : '🔗';
-      const isCustomImage = item.icon && item.icon.startsWith('data:');
-      const iconEl = document.createElement(isCustomImage ? 'img' : 'div');
-      if (!isCustomImage) {
-        iconEl.className = 'folder-icon';
-        iconEl.textContent = item.icon || defaultEmoji;
-      } else {
-        iconEl.src = item.icon;
-      }
+    if (view.kind === 'emoji') {
+      const iconEl = document.createElement('div');
+      iconEl.className = 'folder-icon';
+      iconEl.textContent = view.value;
       slice.appendChild(iconEl);
     } else {
       const img = document.createElement('img');
-      img.src = item.icon || '';
+      img.src = view.value;
       slice.appendChild(img);
     }
 

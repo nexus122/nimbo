@@ -443,32 +443,24 @@ function renderTree(items, container, depth) {
     pos.textContent = idx + 1;
     row.appendChild(pos);
 
-    if (item.type === 'app') {
-      const img = document.createElement('img');
-      img.className = 'tree-icon';
-      img.src = item.icon || '';
-      row.appendChild(img);
-    } else {
-      // Carpeta, macro o enlace: icono por defecto (emoji) o personalizado
-      // (otro emoji o una imagen). Click en el icono para cambiarlo.
-      const defaultEmoji =
-        item.type === 'folder' ? '📁' : item.type === 'macro' ? '⚡' : item.type === 'script' ? '📜' : '🔗';
-      const isCustomImage = item.icon && item.icon.startsWith('data:');
-      const iconEl = document.createElement(isCustomImage ? 'img' : 'span');
-      iconEl.className = isCustomImage ? 'tree-icon' : 'tree-folder-icon';
-      if (isCustomImage) iconEl.src = item.icon;
-      else iconEl.textContent = item.icon || defaultEmoji;
-      iconEl.style.cursor = 'pointer';
-      iconEl.title = 'Cambiar icono';
-      iconEl.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        const result = await showIconPicker();
-        if (!result) return;
-        item.icon = result === 'reset' ? null : result;
-        renderAll();
-      });
-      row.appendChild(iconEl);
-    }
+    // Cualquier tipo: icono por defecto o personalizado (emoji o imagen).
+    // Click en el icono para cambiarlo. En un programa el por defecto es el
+    // del propio .exe y "Usar por defecto" lo recupera.
+    const view = iconView(item);
+    const iconEl = document.createElement(view.kind === 'image' ? 'img' : 'span');
+    iconEl.className = view.kind === 'image' ? 'tree-icon' : 'tree-folder-icon';
+    if (view.kind === 'image') iconEl.src = view.value;
+    else iconEl.textContent = view.value;
+    iconEl.style.cursor = 'pointer';
+    iconEl.title = 'Cambiar icono';
+    iconEl.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const result = await showIconPicker();
+      if (!result) return;
+      setItemIcon(item, result);
+      renderAll();
+    });
+    row.appendChild(iconEl);
 
     const name = document.createElement('span');
     name.className = 'tree-name';
