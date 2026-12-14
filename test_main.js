@@ -77,7 +77,12 @@ global.setTimeout = (fn, ms, ...a) => realSetTimeout(fn, ms >= 20000 ? 5 : ms, .
 global.setInterval = () => 0;
 
 let latest = 'v0.5.0';
-global.fetch = async () => ({ ok: true, json: async () => ({ tag_name: latest }) });
+let fetchBehavior = 'ok'; // 'ok' | 'down' | 'forbidden'
+global.fetch = async () => {
+  if (fetchBehavior === 'down') throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } });
+  if (fetchBehavior === 'forbidden') return { ok: false, status: 403 };
+  return { ok: true, json: async () => ({ tag_name: latest }) };
+};
 
 require('./main.js');
 
@@ -98,6 +103,8 @@ async function until(cond, what) {
   await until(() => tray && tray.balloons.length === 1, 'el globo de version nueva');
   assert.strictEqual(tray.tooltip, 'Nimbo 0.4.0');
   assert.deepStrictEqual(labels().slice(0, 3), ['Configurar...', '⬆ Nueva versión 0.5.0: descargar', 'Iniciar con Windows']);
+  assert.ok(labels().includes('Nimbo 0.4.0'), 'la version que corre, en el menu');
+  assert.strictEqual(item('Nimbo 0.4.0').enabled, false, 'solo informa');
   assert.match(tray.balloons[0].title, /0\.5\.0/);
 
   // clic en el globo y en la entrada del menu abren la release de ESE repo
@@ -155,6 +162,58 @@ async function until(cond, what) {
   registered.get('Control+Alt+D')(); // enlace dentro de una carpeta
   assert.deepStrictEqual(opened, ['https://jira.example.com', 'https://dentro.example.com']);
   await until(() => true, 'nada');
+
+  // --- "Buscar actualizaciones ahora": siempre contesta ---
+  const manual = () => item('Buscar actualizaciones ahora').click();
+  const last = () => tray.balloons[tray.balloons.length - 1];
+  const count = () => tray.balloons.length;
+  let n = count();
+
+  // hay version nueva: globo aunque esa version ya se hubiera avisado
+  assert.strictEqual(latest, 'v0.6.0');
+  manual();
+  await until(() => count() === n + 1, 'globo de la comprobacion manual');
+  assert.match(last().title, /0\.6\.0 disponible/, 'avisa otra vez en manual, aunque ya estuviera avisada');
+
+  // el aviso automatico apagado NO impide la comprobacion manual
+  item('Avisar de versiones nuevas').click({ checked: false });
+  n = count();
+  manual();
+  await until(() => count() === n + 1, 'manual con el aviso apagado');
+  assert.match(last().title, /0\.6\.0/);
+  item('Avisar de versiones nuevas').click({ checked: true });
+
+  // esta al dia
+  latest = 'v0.4.0';
+  n = count();
+  manual();
+  await until(() => count() === n + 1, 'globo de al dia');
+  assert.match(last().title, /al día/);
+  assert.match(last().content, /0\.4\.0/, 'dice que version tiene');
+
+  // sin red: dice por que, con el codigo del error
+  fetchBehavior = 'down';
+  n = count();
+  manual();
+  await until(() => count() === n + 1, 'globo de error de red');
+  assert.match(last().title, /no se pudo comprobar/);
+  assert.match(last().content, /ENOTFOUND/);
+
+  // limite de la API
+  fetchBehavior = 'forbidden';
+  n = count();
+  manual();
+  await until(() => count() === n + 1, 'globo de 403');
+  assert.match(last().content, /403/);
+
+  // la comprobacion AUTOMATICA, en cambio, no molesta cuando falla
+  fetchBehavior = 'down';
+  n = count();
+  item('Avisar de versiones nuevas').click({ checked: false });
+  item('Avisar de versiones nuevas').click({ checked: true });
+  await new Promise((r) => realSetTimeout(r, 100));
+  assert.strictEqual(count(), n, 'un fallo automatico no avisa');
+  fetchBehavior = 'ok';
 
   // los canales IPC que el preload pide existen (test_preload cruza los nombres;
   // aqui se comprueba que main.js llego a registrarlos al cargar con el mock)

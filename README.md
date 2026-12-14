@@ -71,7 +71,12 @@ llamas.
   release más nueva en GitHub y te avisa con un globo (una vez por versión) y una
   entrada en el menú de la bandeja que abre la página de descarga. Solo avisa: no
   descarga ni instala nada. Se apaga desde la bandeja («Avisar de versiones
-  nuevas»); por defecto está encendido.
+  nuevas»); por defecto está encendido. El comprobador automático solo mira al
+  arrancar y cada 24 h, y calla si falla; **«Buscar actualizaciones ahora»**, en
+  el mismo menú, comprueba al momento y **siempre contesta**: hay versión nueva,
+  estás al día, o por qué no se pudo comprobar (el código del error, para
+  distinguir una red caída de un proxy o antivirus que intercepta HTTPS). El menú
+  también muestra la versión que está corriendo.
 
 ## Instalación
 

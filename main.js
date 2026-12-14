@@ -284,15 +284,29 @@ let updateBalloonShown = false; // el ultimo globo era el de la actualizacion
 
 const updatesEnabled = () => loadConfig().checkUpdates !== false;
 
-async function runUpdateCheck() {
-  if (!updatesEnabled()) return;
+// `manual`: lo ha pedido el usuario desde la bandeja. Entonces siempre se
+// contesta, pase lo que pase (esta al dia, hay version, o por que no se pudo
+// comprobar), aunque el aviso automatico este apagado o la version ya se
+// hubiera avisado: un boton que a veces no responde nada es peor que no tenerlo.
+// Sin el, un aviso que no llega es indistinguible de uno que no tiene nada que
+// avisar, y no hay consola donde mirar en la app instalada.
+async function runUpdateCheck({ manual = false } = {}) {
+  if (!manual && !updatesEnabled()) return;
   const res = await checkForUpdate(app.getVersion());
-  if (!res.ok || !res.available) return;
+  if (!res.ok) {
+    console.error(`[update] ${res.reason}`);
+    if (manual) notify('Nimbo: no se pudo comprobar', res.reason);
+    return;
+  }
+  if (!res.available) {
+    if (manual) notify('Nimbo está al día', `Tienes la ${app.getVersion()}, que es la última.`);
+    return;
+  }
   updateInfo = { version: res.version, url: res.url };
   buildTrayMenu();
   // Un globo por version: si no lo hacemos asi, avisaria cada vez que se abre
   // Nimbo hasta que se actualice, y eso es ruido, no un aviso.
-  if (loadConfig().lastNotifiedVersion !== res.version) {
+  if (manual || loadConfig().lastNotifiedVersion !== res.version) {
     notify(`Nimbo ${res.version} disponible`, `Tienes la ${app.getVersion()}. Haz clic aquí para ver qué trae y descargarla.`);
     updateBalloonShown = true; // despues de notify(), que lo apaga
     saveSetting('lastNotifiedVersion', res.version);
@@ -312,6 +326,7 @@ function buildTrayMenu() {
         checked: getAutostart(),
         click: (menuItem) => applyAutostart(menuItem.checked),
       },
+      { label: 'Buscar actualizaciones ahora', click: () => runUpdateCheck({ manual: true }) },
       {
         label: 'Avisar de versiones nuevas',
         type: 'checkbox',
@@ -326,6 +341,9 @@ function buildTrayMenu() {
         },
       },
       { type: 'separator' },
+      // La version que corre, a la vista: cuando un aviso no llega, lo primero
+      // que hace falta saber es si de verdad estas en la version que crees.
+      { label: `Nimbo ${app.getVersion()}`, enabled: false },
       { label: 'Salir', click: () => app.quit() },
     ])
   );
