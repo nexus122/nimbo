@@ -635,6 +635,10 @@
         outline: none;
         border-color: var(--accent);
       }
+      #script-hint {
+        font-size: 12px;
+        color: var(--text-dim);
+      }
       #script-result {
         flex: none;
         margin: 0;
@@ -885,6 +889,7 @@
           <option value="">➕ Insertar una plantilla…</option>
         </select>
         <textarea id="script-code" spellcheck="false" placeholder="Qué tiene que hacer, en PowerShell. Empieza con una plantilla de arriba si no sabes por dónde."></textarea>
+        <div id="script-hint">Los scripts se ejecutan sin ventana. Para ver una, usa <code>Start-Process</code>.</div>
         <pre id="script-result" hidden></pre>
         <div id="script-actions">
           <button id="script-test" class="small-btn" title="Ejecuta el script ahora, de verdad">▶ Probar</button>
