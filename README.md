@@ -9,7 +9,7 @@ tus programas alrededor del cursor, eliges uno y desaparece. Sin ventana
 principal, sin barra: vive en la bandeja del sistema y sólo se asoma cuando lo
 llamas.
 
-![estado](https://img.shields.io/badge/estado-v0.1.0%20%C2%B7%20en%20desarrollo-orange)
+[![versión](https://img.shields.io/github/v/release/nexus122/nimbo?label=versi%C3%B3n)](https://github.com/nexus122/nimbo/releases/latest)
 
 <p align="center">
   <img src="assets/demo.gif" width="440" alt="La rueda con la seleccion recorriendo el anillo">
@@ -79,6 +79,10 @@ llamas.
   también muestra la versión que está corriendo.
 
 ## Instalación
+
+**[⬇ Descargar el instalador de la última versión](https://github.com/nexus122/nimbo/releases/latest)**, ejecutarlo y listo.
+
+### Desde el código
 
 Requiere [Node.js](https://nodejs.org/) 18 o superior.
 
